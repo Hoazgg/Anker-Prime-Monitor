@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: anker-prime-monitor
+    runtime: docker
+    dockerfilePath: ./web-cloud-server/Dockerfile
+    dockerContext: .
+    plan: free
+    envVars:
+      - key: PORT
+        value: "8787"
