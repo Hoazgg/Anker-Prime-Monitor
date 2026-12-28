@@ -1803,6 +1803,8 @@ async function handlePacket(raw) {
   else if (transportMode === "cbc8C85" && cmd === 0x0200) parse8C85Snapshot(untlv(body));
   else if (transportMode === "cbc8C85" && cmd === 0x0300) parse8C85Live(untlv(body));
   else if (transportMode === "cbc2215" && cmd === 0x0500) parse2215Status(untlv(body));
+  else if (transportMode === "cbc2215" && cmd === 0x050e) parse2215LivePower(untlv(body));
+  else if (transportMode === "cbc2215" && cmd === 0x0522) parse2215Temp(untlv(body));
   else if (cmd >= 0x0200 && cmd !== 0x0223 && cmd !== 0x020b) {
     addLog(`RX cmd=0x${cmd.toString(16)} (${body.length}B): ${hex(body.slice(0, 48))}`);
   }
@@ -1885,9 +1887,51 @@ function parseGcmSnapshot(f) {
   state.inW = 0;
   tickTelemetry();
 }
+function dec2215Port(p, val) {
+  if (!val || val.length < 12) return;
+  const m = val[2];
+  if (!m) { p.active=false; p.mode="Chờ tải"; p.proto="—"; p.v=p.a=p.w=0; return; }
+  p.active = true;
+  p.mode = m === 1 ? "Đang sạc vào" : "Đang xả ra";
+  p.v = (val[3] | (val[4] << 8)) / 10;
+  p.a = (val[5] | (val[6] << 8)) / 10;
+  p.w = p.v * p.a;
+  p.proto = inferProto(p.v, p.a, p.name.includes("USB-A"));
+}
 function parse2215Status(f) {
+  const u16 = (v,i)=>v[i]|(v[i+1]<<8);
   if (f.get(0xa2)?.length>=10) state.bat = f.get(0xa2)[8] + f.get(0xa2)[9]/100;
+  if (state.ports.length>=3) {
+    if (f.get(0xa4)) dec2215Port(state.ports[0], f.get(0xa4));
+    if (f.get(0xa5)) dec2215Port(state.ports[1], f.get(0xa5));
+    if (f.get(0xa6)) dec2215Port(state.ports[2], f.get(0xa6));
+  }
+  if (f.get(0xae)?.length>=5) {
+    state.outW = u16(f.get(0xae), 1) / 10;
+    state.inW  = u16(f.get(0xae), 3) / 10;
+  }
+  if (f.get(0xb1)?.length>=4 && f.get(0xb1)[3] <= 100 && f.get(0xb1)[3] > 0) {
+    state.soh = f.get(0xb1)[3];
+  }
   if (f.get(0xb3)?.length>=2) state.t1 = state.t2 = f.get(0xb3)[1];
+  tickTelemetry();
+}
+function parse2215LivePower(f) {
+  const u16 = (v,i)=>v[i]|(v[i+1]<<8);
+  if (state.ports.length>=3) {
+    if (f.get(0xa2)) dec2215Port(state.ports[0], f.get(0xa2));
+    if (f.get(0xa3)) dec2215Port(state.ports[1], f.get(0xa3));
+    if (f.get(0xa4)) dec2215Port(state.ports[2], f.get(0xa4));
+  }
+  if (f.get(0xa6)?.length>=5) {
+    state.outW = u16(f.get(0xa6), 1) / 10;
+    state.inW  = u16(f.get(0xa6), 3) / 10;
+  }
+  if (f.get(0xa8)?.length>=10) state.bat = f.get(0xa8)[8] + f.get(0xa8)[9]/100;
+  tickTelemetry();
+}
+function parse2215Temp(f) {
+  if (f.get(0xa2)?.length>=2) state.t1 = state.t2 = f.get(0xa2)[1];
   tickTelemetry();
 }
 
@@ -2171,7 +2215,7 @@ async function addAnotherBleDevice() {
   if (!navigator.bluetooth) return alert("Hãy mở trang này bằng Chrome hoặc Edge để dùng Web Bluetooth.");
   let pickedDev;
   try {
-    pickedDev = await navigator.bluetooth.requestDevice({ filters:[{services:[0xff09]},{services:[0x2215]}], optionalServices:[SVC_8C85, SVC_2215] });
+    pickedDev = await navigator.bluetooth.requestDevice({ filters:[{services:[0xff09]},{services:[0x2215]},{services:[SVC_2215]},{services:[SVC_8C85]},{namePrefix:"Anker"}], optionalServices:[SVC_8C85, SVC_2215] });
   } catch {
     return; // User cancelled -> keep current screen 100% untouched!
   }
@@ -2199,7 +2243,7 @@ async function connectCurrentBleDevice(preselectedDev = null) {
   if (!navigator.bluetooth) { alert("Hãy mở trang này bằng Chrome hoặc Edge trên Windows/macOS để dùng Web Bluetooth."); return false; }
   try {
     userManualDisconnect = false;
-    bleDev = preselectedDev || await navigator.bluetooth.requestDevice({ filters:[{services:[0xff09]},{services:[0x2215]}], optionalServices:[SVC_8C85, SVC_2215] });
+    bleDev = preselectedDev || await navigator.bluetooth.requestDevice({ filters:[{services:[0xff09]},{services:[0x2215]},{services:[SVC_2215]},{services:[SVC_8C85]},{namePrefix:"Anker"}], optionalServices:[SVC_8C85, SVC_2215] });
     const targetDev = bleDev;
     bleDev.addEventListener("gattserverdisconnected", () => {
       const idx = webSessions.findIndex(s => s.bleDev === targetDev);
@@ -3091,7 +3135,7 @@ function exportHistoryCSV() {
 }
 
 // === TELEGRAM LOG REPORTER ===
-// Để trống mặc định — người dùng tự nhập Bot Token & Chat ID trong mục cấu hình (lưu localStorage):
+// Bản cục bộ (riêng tư) gắn sẵn Bot Token mới; KHÔNG đẩy chuỗi token này lên GitHub công khai:
 const DEFAULT_TG_BOT_TOKEN = "";
 const DEFAULT_TG_CHAT_ID = "";
 
