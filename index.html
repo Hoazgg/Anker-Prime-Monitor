@@ -2467,9 +2467,9 @@ function exportHistoryCSV() {
 }
 
 // === TELEGRAM LOG REPORTER ===
-// Đã gắn sẵn Bot Token & Chat ID của bạn (@HoazgPrimeMonitorBot -> @Harzod):
-const DEFAULT_TG_BOT_TOKEN = "9257813200:AAFdezZRpeDjjIBDk1ACOhcC7QI0pa-8J8E";
-const DEFAULT_TG_CHAT_ID = "5198134522";
+// Để trống mặc định trên bản công khai — người dùng tự nhập Bot Token & Chat ID trong mục cấu hình (lưu localStorage):
+const DEFAULT_TG_BOT_TOKEN = "";
+const DEFAULT_TG_CHAT_ID = "";
 
 function loadTgConfig() {
   const tokEl = document.getElementById("tgBotToken");
