@@ -471,6 +471,33 @@
   .clock-card img { width: 68px; height: 68px; border-radius: 9px; display: block; margin-bottom: 4px; object-fit: cover; }
   .clock-card span { font-size: 11px; font-weight: 600; }
 
+  .author-card {
+    border-color: rgba(0, 169, 224, 0.35) !important;
+    background: linear-gradient(135deg, #ffffff 0%, #f4f9ff 100%);
+  }
+  .author-title { font-size: 16px; color: var(--text); }
+  .author-bio { margin: 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
+  .license-box {
+    margin-top: 8px; padding: 12px 14px; border-radius: 12px;
+    background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.32);
+    color: #991b1b; font-size: 12.5px; line-height: 1.55;
+  }
+  html[data-theme="dark"] .author-card {
+    background: linear-gradient(135deg, #1e293b 0%, #172033 100%) !important;
+    border-color: rgba(56, 189, 248, 0.38) !important;
+  }
+  html[data-theme="dark"] .author-title { color: #f8fafc !important; }
+  html[data-theme="dark"] .author-bio { color: #cbd5e1 !important; }
+  html[data-theme="dark"] .license-box {
+    background: rgba(239, 68, 68, 0.14) !important;
+    border-color: rgba(248, 113, 113, 0.42) !important;
+    color: #fecaca !important;
+  }
+  html[data-theme="dark"] #webCloudLogBox {
+    background: #0f172a !important;
+    color: #cbd5e1 !important;
+  }
+
   /* === DARK MODE OVERRIDES FOR LEGACY INLINE LIGHT BACKGROUNDS === */
   html[data-theme="dark"] .card[style*="#f8fbff"],
   html[data-theme="dark"] .card[style*="#f3f7fb"],
@@ -1524,14 +1551,14 @@
     </div>
 
     <!-- AUTHOR CREDIT, BUY ME A COFFEE & STRICT NON-COMMERCIAL NOTICE -->
-    <div class="card col" style="border-color:rgba(0,169,224,0.35);background:linear-gradient(135deg,#ffffff 0%,#f4f9ff 100%)">
+    <div class="card col author-card">
       <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
         <div class="col" style="gap:6px;flex:1;min-width:260px">
           <div class="row" style="gap:8px">
-            <strong style="font-size:16px;color:#0f172a">👨‍💻 Tác giả &amp; Credit — Made by Hoazg</strong>
-            <span class="badge" style="color:#00a9e0;background:rgba(0,169,224,0.12)">© 2026 Hoazg</span>
+            <strong class="author-title">👨‍💻 Tác giả &amp; Credit — Made by Hoazg</strong>
+            <span class="badge" style="color:#00a9e0;background:rgba(0,169,224,0.16)">© 2026 Hoazg</span>
           </div>
-          <p style="margin:0;font-size:13px;line-height:1.6;color:#334155">
+          <p class="author-bio">
             Xin chào, mình là <strong>Hoazg</strong>! <strong>Anker Prime Monitor</strong> là dự án cá nhân mình tự nghiên cứu giao thức Bluetooth &amp; Cloud MQTT của hệ sinh thái sạc <em>Anker Prime</em> với mong muốn tạo ra một công cụ giám sát công suất, đo hiệu suất truyền tải, kiểm tra sức khỏe pin (SOH) và điều khiển trực quan nhất ngay trên máy tính &amp; trình duyệt.
           </p>
         </div>
@@ -1543,7 +1570,7 @@
         </div>
       </div>
 
-      <div style="margin-top:8px;padding:12px 14px;border-radius:12px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.30);color:#991b1b;font-size:12.5px;line-height:1.55">
+      <div class="license-box">
         <strong>⚠️ LƯU Ý BẢN QUYỀN &amp; PHI LỢI NHUẬN (ALL RIGHTS RESERVED):</strong><br>
         Đây là <strong>dự án cá nhân hoàn toàn phi lợi nhuận</strong> do <strong>Hoazg</strong> xây dựng và chia sẻ miễn phí cho cộng đồng đam mê công nghệ.<br>
         <strong>NGHIÊM CẤM</strong> mua bán, kinh doanh, thương mại hóa, xóa/thay đổi tên tác giả hoặc sao chép mã nguồn dưới mọi hình thức khi chưa có sự đồng ý bằng văn bản của tác giả.
