@@ -1019,7 +1019,7 @@ async function sendEnc(group, cmd, items) {
     const base = getCloudBackendBase();
     const res = await fetch(`${base}/api/cloud/cmd`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: cloudApiHeaders(),
       body: JSON.stringify({ pn: curSlot.cloudPn, sn: curSlot.cloudSn, group, cmd, tlv_hex: tlvHex })
     });
     const j = await res.json();
@@ -2532,9 +2532,24 @@ async function applyA2345CustomMode() {
   }
 }
 
-// === ANKER CLOUD MQTT ON WEB (VIA BACKEND PROXY) ===
+// === ANKER CLOUD MQTT ON WEB (MULTI-USER ISOLATED SESSIONS VIA BACKEND PROXY) ===
 let webCloudPollTimer = null;
 let webCloudDevicesCache = [];
+
+function getWebCloudSessionId() {
+  let sid = sessionStorage.getItem("anker_cloud_sid");
+  if (!sid || sid.length < 16) {
+    const arr = new Uint8Array(16);
+    crypto.getRandomValues(arr);
+    sid = [...arr].map(b => b.toString(16).padStart(2, "0")).join("");
+    try { sessionStorage.setItem("anker_cloud_sid", sid); } catch {}
+  }
+  return sid;
+}
+
+function cloudApiHeaders() {
+  return { "Content-Type": "application/json", "X-Session-ID": getWebCloudSessionId() };
+}
 
 function getCloudBackendBase() {
   const el = document.getElementById("cloudBackendUrl");
@@ -2574,11 +2589,12 @@ async function webCloudLogin() {
   try {
     const res = await fetch(`${base}/api/cloud/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: cloudApiHeaders(),
       body: JSON.stringify({ region, email, password })
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || "Đăng nhập thất bại");
+    if (data.sid) { try { sessionStorage.setItem("anker_cloud_sid", data.sid); } catch {} }
     applyWebCloudState(data);
     clearInterval(webCloudPollTimer);
     webCloudPollTimer = setInterval(webCloudPollState, 1500);
@@ -2591,7 +2607,7 @@ async function webCloudLogin() {
 
 async function webCloudPollState() {
   try {
-    const res = await fetch(`${getCloudBackendBase()}/api/cloud/state`);
+    const res = await fetch(`${getCloudBackendBase()}/api/cloud/state`, { headers: { "X-Session-ID": getWebCloudSessionId() } });
     const data = await res.json();
     if (data.ok) applyWebCloudState(data);
   } catch {}
@@ -2601,7 +2617,7 @@ async function webCloudRefresh(pn, sn) {
   try {
     const res = await fetch(`${getCloudBackendBase()}/api/cloud/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: cloudApiHeaders(),
       body: JSON.stringify(pn && sn ? { pn, sn } : {})
     });
     const data = await res.json();
@@ -2613,7 +2629,7 @@ async function webCloudLogout() {
   clearInterval(webCloudPollTimer);
   webCloudPollTimer = null;
   try {
-    await fetch(`${getCloudBackendBase()}/api/cloud/logout`, { method: "POST" });
+    await fetch(`${getCloudBackendBase()}/api/cloud/logout`, { method: "POST", headers: cloudApiHeaders() });
   } catch {}
   for (let i = webSessions.length - 1; i >= 0; i--) {
     if (webSessions[i].isCloudSession) disconnectWebSession(i);
