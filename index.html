@@ -749,9 +749,9 @@
       </div>
 
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:4px">
-        <select id="cloudRegion" style="width:140px">
+        <select id="cloudRegion" style="width:185px">
+          <option value="eu">Europe / Việt Nam (EU/VN)</option>
           <option value="us">US / Global</option>
-          <option value="eu">Europe (EU)</option>
           <option value="cn">China (CN)</option>
         </select>
         <input id="cloudEmail" type="email" placeholder="Email tài khoản Anker" style="flex:1;min-width:200px">
@@ -760,6 +760,7 @@
         <button id="btnCloudLogout" class="btn danger hidden" onclick="webCloudLogout()">Đăng xuất</button>
       </div>
       <div id="webCloudError" class="kpi-sub hidden" style="color:var(--red);font-weight:600"></div>
+      <div class="kpi-sub" style="color:#6d28d9;font-weight:600">💡 Lưu ý khu vực: Tài khoản Anker đăng ký tại Việt Nam chọn server <strong>Europe / Việt Nam (EU/VN)</strong> để đăng nhập.</div>
       <details style="margin-top:2px">
         <summary class="kpi-sub" style="cursor:pointer;user-select:none">⚙️ Tùy chỉnh Server Backend (mặc định đã cấu hình sẵn · mỗi người dùng tách phiên riêng)</summary>
         <div class="row" style="gap:8px;margin-top:6px">
