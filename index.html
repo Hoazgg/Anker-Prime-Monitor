@@ -2029,7 +2029,7 @@ function pickForSplit(idx, ev) {
 function renderMultiOverview() {
   const pane = document.getElementById("multiOverviewPane");
   if (!pane || multiViewMode !== "grid") return;
-  const imgMap = { A110A:ANKER_UI_ASSETS.A110A_solid, A110B:ANKER_UI_ASSETS.A110B_solid, A110G:ANKER_UI_ASSETS.A110G_solid, A1340:ANKER_UI_ASSETS.A1340_solid, A1336:ANKER_UI_ASSETS.A1336_solid, A2687:ANKER_UI_ASSETS.A2687_base, A2345:ANKER_UI_ASSETS.A2345_base, A1903:ANKER_UI_ASSETS.A1903_solid, A1341:ANKER_UI_ASSETS.A1341_solid, A25X7:ANKER_UI_ASSETS.A25X7_base, A91B2:ANKER_UI_ASSETS.A91B2_base };
+  const imgMap = { A110A:ANKER_UI_ASSETS.A110A_solid, A110B:ANKER_UI_ASSETS.A110B_solid, A110G:ANKER_UI_ASSETS.A110G_solid, A1340:ANKER_UI_ASSETS.A1340_solid, A1336:ANKER_UI_ASSETS.A1340_solid, A2687:ANKER_UI_ASSETS.A2687_base, A2345:ANKER_UI_ASSETS.A2345_base, A1903:ANKER_UI_ASSETS.A1903_solid, A1341:ANKER_UI_ASSETS.A1341_solid, A25X7:ANKER_UI_ASSETS.A25X7_base, A91B2:ANKER_UI_ASSETS.A91B2_base };
   pane.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:4px">
     <strong>⊞ Tổng quan toàn bộ thiết bị đang chạy (${webSessions.length} máy)</strong>
     <span class="kpi-sub">${gridPickQueue.length === 1 ? "Đã chọn 1 máy — bấm '⚖️ So sánh' trên 1 máy nữa để mở so sánh!" : "Bấm vào thẻ để xem chi tiết, hoặc bấm '⚖️ So sánh' trên 2 máy bất kỳ."}</span>
@@ -2731,7 +2731,7 @@ function renderReport() {
     A110B: ANKER_UI_ASSETS.A110B_solid,
     A110G: ANKER_UI_ASSETS.A110G_solid,
     A1340: ANKER_UI_ASSETS.A1340_solid,
-    A1336: ANKER_UI_ASSETS.A1336_solid,
+    A1336: ANKER_UI_ASSETS.A1340_solid,
     A2687: ANKER_UI_ASSETS.A2687_base,
     A2345: ANKER_UI_ASSETS.A2345_base,
     A1903: ANKER_UI_ASSETS.A1903_solid,
