@@ -2270,7 +2270,7 @@ async function addAnotherBleDevice() {
 
   snapshotActiveWebSession();
   const prevIdx = activeWebSessionIdx;
-  const freshState = { sn:"Chưa kết nối", fw:"—", bat:0, soh:100, cycles:0, t1:0, t2:0, peakT:0, inW:0, outW:0, curW:0, peakW:0, samples:0, ports:[] };
+  const freshState = { sn:"Chưa kết nối", fw:"—", bat:0, soh:100, cycles:0, cumInWh:0, cumOutWh:0, t1:0, t2:0, peakT:0, inW:0, outW:0, curW:0, peakW:0, samples:0, ports:[] };
   bleDev = pickedDev; wrChar = null; ntfChar = null; connected = false; pollTimer = null;
   state = freshState; historyPts = []; sessionMah = 0; sessionWh = 0;
   initPorts();
@@ -3285,30 +3285,43 @@ async function sendLogToTelegram() {
   const btn = document.getElementById("btnSendTg");
   const token = (document.getElementById("tgBotToken")?.value.trim() || DEFAULT_TG_BOT_TOKEN).trim();
   const chatId = (document.getElementById("tgChatId")?.value.trim() || DEFAULT_TG_CHAT_ID).trim();
-  if (!token || !chatId) {
-    if (st) { st.style.color = "#ef4444"; st.textContent = "Chưa có Bot Token hoặc Chat ID. Hãy mở mục Cấu hình bên trên để nhập (hoặc điền sẵn DEFAULT_TG_BOT_TOKEN & DEFAULT_TG_CHAT_ID trong file HTML)."; }
-    const box = document.getElementById("tgConfigBox");
-    if (box) box.open = true;
-    return;
-  }
   if (btn) btn.disabled = true;
-  if (st) { st.style.color = "#00a9e0"; st.textContent = "Đang gửi file log về Telegram..."; }
+  if (st) { st.style.color = "#00a9e0"; st.textContent = "Đang gửi file log lên Server Render (và Telegram nếu có)..."; }
   try {
     const content = buildDiagnosticLogText();
     const snSafe = (state.sn || profile.id).replace(/[^A-Za-z0-9_-]/g, "");
     const filename = `AnkerLog_${profile.id}_${snSafe}_${new Date().toISOString().slice(0,19).replace(/[:T]/g,"-")}.txt`;
     const note = document.getElementById("tgNote")?.value.trim();
     const caption = `Anker Prime Log · ${profile.id}\nS/N: ${state.sn} · FW: ${state.fw}\nMode: ${transportMode || "offline"} · Bat: ${state.bat.toFixed(0)}% · ${state.curW.toFixed(1)}W${note ? `\nGhi chú: ${note}` : ""}`;
-    const fd = new FormData();
-    fd.append("chat_id", chatId);
-    fd.append("caption", caption.slice(0, 1000));
-    fd.append("document", new Blob([content], { type: "text/plain;charset=utf-8" }), filename);
-    const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendDocument`, { method: "POST", body: fd });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok || !data.ok) throw new Error(data.description || `HTTP ${resp.status}`);
-    if (st) { st.style.color = "#0fbd58"; st.textContent = `Đã gửi thành công file ${filename} lên Telegram!`; }
+
+    const results = [];
+    // 1. Direct Relay to Render Cloud Backend (no Telegram forward needed!)
+    try {
+      const base = getCloudBackendBase();
+      const rResp = await fetch(`${base}/api/debug-log`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename, caption, content })
+      });
+      const rData = await rResp.json().catch(() => ({}));
+      if (rResp.ok && rData.ok) results.push(`Server Render (#${rData.id})`);
+    } catch {}
+
+    // 2. Optional Telegram Bot backup (when configured locally)
+    if (token && chatId) {
+      const fd = new FormData();
+      fd.append("chat_id", chatId);
+      fd.append("caption", caption.slice(0, 1000));
+      fd.append("document", new Blob([content], { type: "text/plain;charset=utf-8" }), filename);
+      const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendDocument`, { method: "POST", body: fd });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.ok) results.push("Telegram");
+    }
+
+    if (!results.length) throw new Error("Không gửi được lên Server Render (server đang khởi động, thử lại sau 10s).");
+    if (st) { st.style.color = "#0fbd58"; st.textContent = `Đã gửi log ${filename} tới: ${results.join(" + ")}! (Không cần forward tay)`; }
   } catch (err) {
-    if (st) { st.style.color = "#ef4444"; st.textContent = `Gửi Telegram thất bại: ${err.message}. Bạn có thể bấm "Tải file Log (.txt)" để gửi thủ công.`; }
+    if (st) { st.style.color = "#ef4444"; st.textContent = `Gửi log thất bại: ${err.message}. Bạn có thể bấm "Tải file Log (.txt)" để gửi thủ công.`; }
   } finally {
     if (btn) btn.disabled = false;
   }
