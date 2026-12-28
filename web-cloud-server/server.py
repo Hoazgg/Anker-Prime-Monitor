@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -98,7 +99,9 @@ def encrypt_password_ecdh_openssl(password: str):
 
 
 class CloudSessionState:
-    def __init__(self):
+    def __init__(self, sid: str):
+        self.sid = sid
+        self.last_seen = time.time()
         self.lock = threading.Lock()
         self.logged_in = False
         self.region = "us"
@@ -352,7 +355,56 @@ class CloudSessionState:
             }
 
 
-STATE = CloudSessionState()
+SESSIONS = {}  # sid -> CloudSessionState
+SESSIONS_LOCK = threading.Lock()
+MAX_SESSIONS = 25
+SESSION_IDLE_TTL_SEC = 900  # Auto-close idle MQTT bridge after 15 minutes to keep Render Free tier fast
+
+
+def get_or_create_session(sid: str, create: bool = True):
+    sid = (sid or "").strip()
+    if len(sid) < 12 or len(sid) > 64:
+        sid = secrets.token_hex(16)
+    with SESSIONS_LOCK:
+        st = SESSIONS.get(sid)
+        if st is None:
+            if not create:
+                return sid, None
+            # Evict oldest idle session if at capacity
+            if len(SESSIONS) >= MAX_SESSIONS:
+                oldest_sid = min(SESSIONS, key=lambda k: SESSIONS[k].last_seen)
+                SESSIONS[oldest_sid].logout()
+                del SESSIONS[oldest_sid]
+            st = CloudSessionState(sid)
+            SESSIONS[sid] = st
+        st.last_seen = time.time()
+        return sid, st
+
+
+def remove_session(sid: str):
+    with SESSIONS_LOCK:
+        st = SESSIONS.pop(sid, None)
+    if st:
+        st.logout()
+
+
+def _session_reaper_loop():
+    while True:
+        time.sleep(60)
+        now = time.time()
+        expired = []
+        with SESSIONS_LOCK:
+            for sid, st in list(SESSIONS.items()):
+                if now - st.last_seen > SESSION_IDLE_TTL_SEC:
+                    expired.append(SESSIONS.pop(sid))
+        for st in expired:
+            try:
+                st.logout()
+            except Exception:
+                pass
+
+
+threading.Thread(target=_session_reaper_loop, daemon=True).start()
 
 
 class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
@@ -366,7 +418,15 @@ class Handler(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Session-ID")
+
+    def _get_sid(self, body=None):
+        hdr = self.headers.get("X-Session-ID", "").strip()
+        if hdr:
+            return hdr
+        if isinstance(body, dict) and body.get("sid"):
+            return str(body["sid"]).strip()
+        return ""
 
     def _json(self, code: int, obj: dict):
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -397,9 +457,19 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
         elif path == "/api/health":
-            self._json(200, {"ok": True, "service": "AnkerPrimeMonitor-CloudBackend", "version": "2.2.0"})
+            with SESSIONS_LOCK:
+                active_cnt = len(SESSIONS)
+            self._json(200, {"ok": True, "service": "AnkerPrimeMonitor-CloudBackend", "version": "2.3.0-multiuser", "activeSessions": active_cnt})
         elif path == "/api/cloud/state":
-            self._json(200, {"ok": True, **STATE.snapshot()})
+            sid, st = get_or_create_session(self._get_sid(), create=False)
+            if st is None:
+                self._json(200, {
+                    "ok": True, "sid": sid, "loggedIn": False, "region": "us", "email": "",
+                    "mqttConnected": False, "mqttState": "Chưa kết nối Cloud",
+                    "packetCount": 0, "devices": [], "logs": []
+                })
+            else:
+                self._json(200, {"ok": True, "sid": sid, **st.snapshot()})
         else:
             self._json(404, {"ok": False, "error": "Not found"})
 
@@ -414,27 +484,40 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             if path == "/api/cloud/login":
-                snap = STATE.login(body.get("region", "us"), body.get("email", "").strip(), body.get("password", ""))
-                self._json(200, {"ok": True, **snap})
+                sid, st = get_or_create_session(self._get_sid(body), create=True)
+                snap = st.login(body.get("region", "us"), body.get("email", "").strip(), body.get("password", ""))
+                self._json(200, {"ok": True, "sid": sid, **snap})
             elif path == "/api/cloud/refresh":
+                sid, st = get_or_create_session(self._get_sid(body), create=False)
+                if st is None:
+                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn, vui lòng đăng nhập lại."})
+                    return
                 if body.get("pn") and body.get("sn"):
-                    STATE.trigger_realtime(body["pn"], body["sn"])
+                    st.trigger_realtime(body["pn"], body["sn"])
                 else:
-                    for d in STATE.snapshot()["devices"]:
-                        STATE.trigger_realtime(d["pn"], d["sn"])
-                self._json(200, {"ok": True, **STATE.snapshot()})
+                    for d in st.snapshot()["devices"]:
+                        st.trigger_realtime(d["pn"], d["sn"])
+                self._json(200, {"ok": True, "sid": sid, **st.snapshot()})
             elif path == "/api/cloud/cmd":
-                STATE.send_cmd(
+                sid, st = get_or_create_session(self._get_sid(body), create=False)
+                if st is None:
+                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn, vui lòng đăng nhập lại."})
+                    return
+                st.send_cmd(
                     body["pn"],
                     body["sn"],
                     int(body["cmd"]),
                     body.get("tlv_hex", ""),
                     int(body.get("group", 0x0F)),
                 )
-                self._json(200, {"ok": True})
+                self._json(200, {"ok": True, "sid": sid})
             elif path == "/api/cloud/logout":
-                STATE.logout()
-                self._json(200, {"ok": True, **STATE.snapshot()})
+                sid = self._get_sid(body)
+                remove_session(sid)
+                self._json(200, {
+                    "ok": True, "loggedIn": False, "mqttConnected": False,
+                    "mqttState": "Đã đăng xuất Cloud", "devices": [], "logs": []
+                })
             else:
                 self._json(404, {"ok": False, "error": "Unknown endpoint"})
         except Exception as e:
@@ -444,9 +527,11 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8787"))
     srv = ThreadedHTTPServer(("0.0.0.0", port), Handler)
-    print(f"Anker Prime Monitor Web + Cloud MQTT Server running at http://localhost:{port}")
+    print(f"Anker Prime Monitor Multi-User Web + Cloud MQTT Server running at http://localhost:{port}")
     sys.stdout.flush()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        STATE.logout()
+        with SESSIONS_LOCK:
+            for st in list(SESSIONS.values()):
+                st.logout()
