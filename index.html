@@ -831,6 +831,9 @@
           <div class="row" style="justify-content:space-between;font-size:12.5px">
             <span>SOH · Chu kỳ</span><strong id="heroSohCyc" style="font-family:monospace;color:#0fbd58">—</strong>
           </div>
+          <div id="heroCumWhRow" class="row hidden" style="justify-content:space-between;font-size:12px;color:var(--muted)">
+            <span>Tích lũy nạp / xả</span><strong id="heroCumWh" style="font-family:monospace;color:var(--ink)">—</strong>
+          </div>
         </div>
       </div>
 
@@ -1631,7 +1634,7 @@ function crc32(b) { let c=0xffffffff; for(const x of b){c^=x; for(let k=0;k<8;k+
 let profile = PROFILES[1], connected = false, transportMode = "cbc8C85";
 let bleDev=null, wrChar=null, ntfChar=null, rxBuf=new Uint8Array(0), peerMtu=253, frags=new Map(), txQueue=Promise.resolve(), isUploading=false;
 let cbcKey=null, cbcIv=null, gcmKey=null, gcmIv=null, waiters=new Map(), pollTimer=null;
-let state = { sn:"Chưa kết nối", fw:"—", mac:"—", bat:0, soh:100, cycles:0, t1:0, t2:0, peakT:0, curW:0, peakW:0, inW:0, outW:0, samples:0, ports:[] };
+let state = { sn:"Chưa kết nối", fw:"—", mac:"—", bat:0, soh:100, cycles:0, cumInWh:0, cumOutWh:0, t1:0, t2:0, peakT:0, curW:0, peakW:0, inW:0, outW:0, samples:0, ports:[] };
 let historyPts = [], recording = false, recPts = [], recStartBat = 0, sessionMah = 0, sessionWh = 0, lastTick = null, logs = [], lastAlertAt = {};
 let guardCfg = { chgEn:false, chgPct:80, disEn:false, disPct:20, repeat:true, autoCut:true }, guardViolation = null, guardSilenced = false;
 try { Object.assign(guardCfg, JSON.parse(localStorage.getItem("anker_guard")||"{}")); } catch {}
@@ -1927,7 +1930,13 @@ function dec2215Port(p, val) {
 }
 function parse2215Status(f) {
   const u16 = (v,i)=>v[i]|(v[i+1]<<8);
-  if (f.get(0xa2)?.length>=10) state.bat = f.get(0xa2)[8] + f.get(0xa2)[9]/100;
+  const u24 = (v,i)=>v[i]|(v[i+1]<<8)|(v[i+2]<<16);
+  const a2 = f.get(0xa2);
+  if (a2?.length>=10) {
+    if (a2[5] > 0 && a2[5] <= 100) state.soh = a2[5];
+    state.cycles = u16(a2, 6);
+    state.bat = a2[8] + a2[9]/100;
+  }
   if (state.ports.length>=3) {
     if (f.get(0xa4)) dec2215Port(state.ports[0], f.get(0xa4));
     if (f.get(0xa5)) dec2215Port(state.ports[1], f.get(0xa5));
@@ -1941,6 +1950,11 @@ function parse2215Status(f) {
     state.soh = f.get(0xb1)[3];
   }
   if (f.get(0xb3)?.length>=2) state.t1 = state.t2 = f.get(0xb3)[1];
+  const b4 = f.get(0xb4);
+  if (b4?.length>=7) {
+    state.cumInWh  = u24(b4, 1) / 10;
+    state.cumOutWh = u24(b4, 4) / 10;
+  }
   tickTelemetry();
 }
 function parse2215LivePower(f) {
@@ -1954,7 +1968,12 @@ function parse2215LivePower(f) {
     state.outW = u16(f.get(0xa6), 1) / 10;
     state.inW  = u16(f.get(0xa6), 3) / 10;
   }
-  if (f.get(0xa8)?.length>=10) state.bat = f.get(0xa8)[8] + f.get(0xa8)[9]/100;
+  const a8 = f.get(0xa8);
+  if (a8?.length>=10) {
+    if (a8[5] > 0 && a8[5] <= 100) state.soh = a8[5];
+    state.cycles = u16(a8, 6);
+    state.bat = a8[8] + a8[9]/100;
+  }
   tickTelemetry();
 }
 function parse2215Temp(f) {
@@ -2733,6 +2752,11 @@ function updateUI() {
   document.getElementById("heroInW").style.color = profile.charger ? "#8b5cf6" : "#0fbd58";
   document.getElementById("heroOutW").textContent = `↑ ${outW.toFixed(1)} W`;
   document.getElementById("heroSohCyc").textContent = profile.charger ? profile.cell.split("·")[0].trim() : `${state.soh}% · ${state.cycles} ck`;
+  const hasCumWh = !profile.charger && ((state.cumInWh || 0) > 0 || (state.cumOutWh || 0) > 0);
+  document.getElementById("heroCumWhRow")?.classList.toggle("hidden", !hasCumWh);
+  if (hasCumWh) {
+    document.getElementById("heroCumWh").textContent = `↓ ${(state.cumInWh||0).toFixed(1)} Wh · ↑ ${(state.cumOutWh||0).toFixed(1)} Wh`;
+  }
   document.getElementById("heroTemp").textContent = avgT ? `${avgT.toFixed(0)}°C/${tempF}°F` : "--°C/--°F";
 
   const clkGrid = document.getElementById("clockStyleGrid");
@@ -3163,8 +3187,8 @@ function exportHistoryCSV() {
 
 // === TELEGRAM LOG REPORTER ===
 // Bản cục bộ (riêng tư) gắn sẵn Bot Token mới; KHÔNG đẩy chuỗi token này lên GitHub công khai:
-const DEFAULT_TG_BOT_TOKEN = "";
-const DEFAULT_TG_CHAT_ID = "";
+const DEFAULT_TG_BOT_TOKEN = \"\";
+const DEFAULT_TG_CHAT_ID = \"\";
 
 function loadTgConfig() {
   const tokEl = document.getElementById("tgBotToken");
