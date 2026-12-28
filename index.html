@@ -2462,9 +2462,48 @@ async function syncClockNow(silent=false) {
     }
   } catch (e) { addLog("Lỗi đồng bộ giờ: " + e.message); }
 }
-async function sendTrickle(on) { if (!connected) return; await sendEnc(transportMode==="cbc2215"?0x11:0x0f, transportMode==="cbc2215"?0x0502:0x0208, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,on?1:0)],[0xfe,nowBytes()]]); showCtrl(`Đã gửi lệnh ${on?"BẬT":"TẮT"} sạc nhỏ giọt.`); }
+async function send2215Beep(on) {
+  if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
+  if (transportMode !== "cbc2215") return showCtrl("Còi bíp Find Device (0x0505) chỉ khả dụng trên A1340 / A1336 (2215).");
+  try {
+    const r = await askEnc(0x11, 0x0505, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,on?1:0)]], 3500);
+    showCtrl(r[0]===0 ? `Thành công! Đã ${on?"BẬT tiếng bíp tìm pin (Find Device)":"TẮT tiếng bíp"}.` : `Phản hồi Find Device (0x0505): mã 0x${r[0].toString(16).toUpperCase()}.`);
+  } catch (e) { showCtrl("Lỗi gửi lệnh Find Device (0x0505): " + e.message); }
+}
+async function send2215Theme(advanced) {
+  if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
+  if (transportMode !== "cbc2215") return showCtrl("Đổi Theme 1/2 (0x0504) chỉ khả dụng trên A1340 / A1336 (2215).");
+  try {
+    const r = await askEnc(0x11, 0x0504, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,advanced?1:0)]], 3500);
+    showCtrl(r[0]===0 ? `Thành công! Đã chuyển màn hình A1340 sang ${advanced?"Theme 2 (Nâng cao)":"Theme 1 (Chuẩn)"}.` : `Phản hồi Theme (0x0504): mã 0x${r[0].toString(16).toUpperCase()}.`);
+  } catch (e) { showCtrl("Lỗi đổi Theme màn hình (0x0504): " + e.message); }
+}
+async function sendTimeout(i) { return sendScreenTimeout(i); }
+async function sendTrickle(on) {
+  if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
+  try {
+    if (transportMode === "cbc2215") {
+      const r = await askEnc(0x11, 0x0502, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,on?1:0)]], 3500);
+      showCtrl(r[0]===0 ? `Thành công! Đã ${on?"BẬT":"TẮT"} sạc nhỏ giọt (Trickle 0x0502).` : `Phản hồi Trickle (0x0502): mã 0x${r[0].toString(16).toUpperCase()}.`);
+    } else {
+      await sendEnc(0x0f, 0x0208, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,on?1:0)],[0xfe,nowBytes()]]);
+      showCtrl(`Đã gửi lệnh ${on?"BẬT":"TẮT"} sạc nhỏ giọt.`);
+    }
+  } catch (e) { showCtrl("Lỗi gửi lệnh sạc nhỏ giọt: " + e.message); }
+}
 async function sendBrightness(v) { if (!connected) return; await sendEnc(0x0f, 0x0204, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,v)],[0xfe,nowBytes()]]); showCtrl(`Đã chỉnh độ sáng ${v}%.`); }
-async function sendScreenTimeout(i) { if (!connected) return; await sendEnc(0x0f, 0x0203, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,i)],[0xfe,nowBytes()]]); showCtrl("Đã gửi lệnh thời gian tắt màn hình."); }
+async function sendScreenTimeout(i) {
+  if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
+  try {
+    if (transportMode === "cbc2215") {
+      const r = await askEnc(0x11, 0x0503, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,i)]], 3500);
+      showCtrl(r[0]===0 ? "Thành công! Đã đổi thời gian tắt màn hình A1340." : `Phản hồi Screen Timeout (0x0503): mã 0x${r[0].toString(16).toUpperCase()}.`);
+    } else {
+      await sendEnc(0x0f, 0x0203, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,i)],[0xfe,nowBytes()]]);
+      showCtrl("Đã gửi lệnh thời gian tắt màn hình.");
+    }
+  } catch (e) { showCtrl("Lỗi chỉnh thời gian tắt màn hình: " + e.message); }
+}
 async function sendPortSwitch(idx, on) { if (transportMode!=="gcm8C85") return showCtrl("Chỉ khả dụng trên củ sạc Prime GCM (A2687/A2345)."); await sendEnc(0x0f, 0x0207, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,idx)],[0xa3,Uint8Array.of(1,on?1:0)],[0xfe,nowBytes()]]); showCtrl(`Đã ${on?"BẬT":"TẮT"} cổng ${idx+1}.`); }
 async function emergencyCutAll() { for(let i=0;i<3;i++) await sendPortSwitch(i,false); }
 async function sendCustomWatts() { if (transportMode!=="gcm8C85") return showCtrl("Chỉ khả dụng trên củ sạc Prime GCM."); const w1=+document.getElementById("cw1").value, w2=+document.getElementById("cw2").value, w3=+document.getElementById("cw3").value; await sendEnc(0x0f,0x0206,[[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,4)],[0xa3,Uint8Array.of(4,1,0,w1,w2,w3)],[0xa4,Uint8Array.of(4,255,0,0,255,0,0,255,0,0)],[0xfe,nowBytes()]]); showCtrl(`Đã áp dụng Custom W: ${w1}/${w2}/${w3}W.`); }
@@ -3121,6 +3160,10 @@ function encodeJpeg444(rgba, w, h, q) {
 
 document.getElementById("btnUploadImg").onclick = async () => {
   if (!connected || !scrSource || isUploading) return;
+  if (transportMode === "cbc2215") {
+    document.getElementById("uploadMsg").textContent = "Phần cứng Anker Prime A1340 / A1336 (Gen 1 · 2215) không hỗ trợ nạp ảnh JPEG màn hình chờ qua BLE. Bạn hãy vào tab Điều khiển để đổi Theme 1 / Theme 2 (0x0504).";
+    return;
+  }
   isUploading = true;
   document.getElementById("btnUploadImg").disabled = true;
   const bar = document.getElementById("uploadBar"), msg = document.getElementById("uploadMsg");
@@ -3154,6 +3197,10 @@ document.getElementById("btnUploadImg").onclick = async () => {
 };
 async function selectBuiltinClock(styleId=0) {
   if (!connected) { document.getElementById("uploadMsg").textContent = "Hãy kết nối BLE với thiết bị trước."; return; }
+  if (transportMode === "cbc2215") {
+    document.getElementById("uploadMsg").textContent = "Anker Prime A1340 / A1336 (Gen 1 · 2215) dùng Theme 1 / Theme 2 trong tab Điều khiển thay cho mặt đồng hồ Gen 2.";
+    return;
+  }
   await syncClockNow(true);
   await sleep(150);
   await askEnc(0x0f, 0x0207, [[0xa1,unhex("21")],[0xa3,Uint8Array.of(1,0)],[0xa4,cat([4],le(styleId,4))],[0xfe,nowBytes()]]);
