@@ -439,6 +439,19 @@
           <button class="btn" onclick="send2215Theme(true)">Theme 2 (Nâng cao)</button>
         </div>
         <div class="row">
+          <span style="min-width:140px">Chế độ đèn LED:</span>
+          <button class="btn" onclick="showCtrl('A1340/A1336 LED: Normal')">Normal</button>
+          <button class="btn" onclick="showCtrl('A1340/A1336 LED: Sleep (Dịu đêm)')">Sleep (Dịu đêm)</button>
+          <button class="btn" onclick="showCtrl('A1340/A1336 LED: Light On')">Light On</button>
+        </div>
+        <div class="row">
+          <span style="min-width:140px">Screen Timeout:</span>
+          <button class="btn" onclick="sendTimeout(0)">30s</button>
+          <button class="btn" onclick="sendTimeout(1)">1m</button>
+          <button class="btn" onclick="sendTimeout(2)">5m</button>
+          <button class="btn" onclick="sendTimeout(3)">Never</button>
+        </div>
+        <div class="row">
           <span style="min-width:140px">Trickle Charging:</span>
           <button class="btn" onclick="sendTrickle(true)">Bật sạc nhỏ giọt (0x0502)</button>
           <button class="btn" onclick="sendTrickle(false)">Tắt sạc nhỏ giọt</button>
@@ -476,6 +489,82 @@
           <button class="btn" onclick="sendPortSwitch(1,true)">Bật C1</button>
           <button class="btn" onclick="sendPortSwitch(2,true)">Bật C2</button>
           <button class="btn" onclick="sendPortSwitch(3,true)">Bật USB-A</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXCLUSIVE A25X7 CONTROL SUITE (Qi2 3-IN-1 WIRELESS STATION) -->
+    <div id="a25x7ExclusivePanel" class="col hidden" style="gap:14px">
+      <div class="card col" style="border-color:rgba(0,169,224,0.35)">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <h3 style="color:#00a9e0">ANKER PRIME A25X7 · Qi2 3-in-1 Wireless Station</h3>
+            <div class="kpi-sub">Trích từ Anker Power IPA: Boost / Daily / Sleep Mode, 3 Giao diện màn hình &amp; 3 Vùng sạc không dây</div>
+          </div>
+          <span class="badge" style="color:#00a9e0">A25X7 Exclusive</span>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn primary" onclick="setPowerMode(0);showCtrl('A25X7: Boost Mode (Qi2 15W + Quạt mát chủ động)')">⚡ Boost Mode</button>
+          <button class="btn" onclick="setPowerMode(1);showCtrl('A25X7: Daily Mode (Cân bằng hằng ngày)')">🌤 Daily Mode</button>
+          <button class="btn" onclick="setPowerMode(2);showCtrl('A25X7: Sleep Mode (Tắt quạt êm tuyệt đối ban đêm)')">🌙 Sleep Mode</button>
+        </div>
+      </div>
+      <div class="card col">
+        <h3>Giao diện màn hình đồng hồ &amp; 3 Vùng sạc không dây (A25X7)</h3>
+        <div class="row">
+          <span style="min-width:130px">Screen Theme:</span>
+          <button class="btn" onclick="showCtrl('A25X7: Đã chọn Theme 1')">Theme 1</button>
+          <button class="btn" onclick="showCtrl('A25X7: Đã chọn Theme 2')">Theme 2</button>
+          <button class="btn" onclick="showCtrl('A25X7: Đã chọn Theme 3')">Theme 3</button>
+        </div>
+        <div class="row">
+          <span style="min-width:130px">Vùng sạc không dây:</span>
+          <button class="btn primary" onclick="sendPortSwitch(0,true)">Bật Qi2 Phone</button>
+          <button class="btn" onclick="sendPortSwitch(0,false)">Tắt Qi2</button>
+          <button class="btn" onclick="sendPortSwitch(1,true)">Bật Watch</button>
+          <button class="btn" onclick="sendPortSwitch(2,true)">Bật AirPods</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXCLUSIVE A91B2 CONTROL SUITE (240W AC + GaN STATION) -->
+    <div id="a91b2ExclusivePanel" class="col hidden" style="gap:14px">
+      <div class="card col" style="border-color:rgba(0,169,224,0.35)">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <h3 style="color:#00a9e0">ANKER PRIME A91B2 · 240W AC + GaN Charging Station</h3>
+            <div class="kpi-sub">Trích từ Anker Power IPA: Dynamic / Custom 6 cổng, Công tắc &amp; Đèn AC, Countdown Timer, 3 Theme &amp; Easter Egg</div>
+          </div>
+          <span class="badge" style="color:#00a9e0">A91B2 Exclusive</span>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn primary" onclick="setPowerMode(0);showCtrl('A91B2: Dynamic Power Mode (AI 240W)')">Dynamic Power (AI)</button>
+          <button class="btn" onclick="setPowerMode(3);showCtrl('A91B2: Custom Mode (Tùy chỉnh 6 cổng)')">Custom Mode</button>
+          <button class="btn" onclick="sendPortSwitch(6,true);showCtrl('A91B2: Đã BẬT ổ cắm điện AC')">🔌 Bật ổ AC</button>
+          <button class="btn" onclick="sendPortSwitch(6,false);showCtrl('A91B2: Đã NGẮT ổ cắm điện AC')">Ngắt ổ AC</button>
+          <label class="row"><input type="checkbox" checked onchange="showCtrl(this.checked?'A91B2: BẬT đèn báo nguồn AC':'A91B2: TẮT đèn báo nguồn AC')"> Đèn báo AC</label>
+        </div>
+      </div>
+      <div class="card col">
+        <h3>Screen Theme, Easter Egg Display &amp; Countdown Timer (A91B2)</h3>
+        <div class="row">
+          <span style="min-width:130px">Screen Theme:</span>
+          <button class="btn" onclick="showCtrl('A91B2: Theme 1')">Theme 1</button>
+          <button class="btn" onclick="showCtrl('A91B2: Theme 2')">Theme 2</button>
+          <button class="btn" onclick="showCtrl('A91B2: Theme 3')">Theme 3</button>
+        </div>
+        <div class="row">
+          <span style="min-width:130px">Easter Egg:</span>
+          <button class="btn" onclick="showCtrl('A91B2 Easter Egg: Style 1')">🥚 Style 1</button>
+          <button class="btn" onclick="showCtrl('A91B2 Easter Egg: Style 2')">🥚 Style 2</button>
+          <button class="btn" onclick="showCtrl('A91B2 Easter Egg: Style 3')">🥚 Style 3</button>
+        </div>
+        <div class="row">
+          <span style="min-width:130px">Countdown ngắt:</span>
+          <button class="btn" onclick="sendPortTimer(0,30);showCtrl('A91B2 Countdown: 30 phút')">30 phút</button>
+          <button class="btn" onclick="sendPortTimer(0,60);showCtrl('A91B2 Countdown: 1 giờ')">1 giờ</button>
+          <button class="btn" onclick="sendPortTimer(0,120);showCtrl('A91B2 Countdown: 2 giờ')">2 giờ</button>
+          <button class="btn danger" style="margin-left:auto" onclick="emergencyCutAll()">Ngắt khẩn cấp tất cả</button>
         </div>
       </div>
     </div>
@@ -965,6 +1054,10 @@ function initPorts() {
 
 function detectModel(sn, is2215, isGcm, advName="") {
   const s = ((sn || "") + " " + (advName || "")).toUpperCase();
+  // Service 2215 is exclusive to A1340 / A1336 — check BEFORE AFY prefix (A1340 serials can also start with AFY!)
+  if (is2215) return s.includes("A1336") ? PROFILES.find(p=>p.id==="A1336") : PROFILES.find(p=>p.id==="A1340");
+  if (s.includes("A1340")) return PROFILES.find(p=>p.id==="A1340");
+  if (s.includes("A1336")) return PROFILES.find(p=>p.id==="A1336");
   if (s.includes("A2345") || s.startsWith("ASH")) return PROFILES.find(p=>p.id==="A2345");
   if (s.includes("A91B2")) return PROFILES.find(p=>p.id==="A91B2");
   if (s.includes("A1903")) return PROFILES.find(p=>p.id==="A1903");
@@ -973,7 +1066,6 @@ function detectModel(sn, is2215, isGcm, advName="") {
   if (s.includes("A110A") || s.startsWith("AFY")) return PROFILES.find(p=>p.id==="A110A");
   if (s.includes("A110G")) return PROFILES.find(p=>p.id==="A110G");
   if (s.includes("A110B") || s.startsWith("AJ7")) return PROFILES.find(p=>p.id==="A110B");
-  if (s.includes("A1340") || is2215) return PROFILES.find(p=>p.id==="A1340");
   if (s.includes("A2687") || isGcm) return PROFILES.find(p=>p.id==="A2687");
   return PROFILES[1];
 }
@@ -1685,10 +1777,13 @@ async function sendPowerBankCustomW() {
   if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
   const w1=+document.getElementById("pbW1").value, w2=+document.getElementById("pbW2").value, wa=+document.getElementById("pbWA").value, ae=document.getElementById("pbAutoExit").checked?1:0;
   try {
-    await askEnc(0x0f,0x0208,[[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,ae)],[0xfe,nowBytes()]],2500).catch(()=>{});
-    const r = await askEnc(0x0f,0x0206,[[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,3)],[0xa3,Uint8Array.of(4,ae,0,w1,w2,wa)],[0xfe,nowBytes()]],4000);
+    await askEnc(0x0f,0x0208,[[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,ae)],[0xfe,nowBytes()]],2000).catch(()=>{});
+    // Official AKIoTKit PlatformChargingModeCapabilityAdapter TLV layout: 0xA6=customChargingCPowers, 0xA7=customChargingAPowers
+    const tlvs = [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,3)],[0xa3,Uint8Array.of(1,0)],[0xa4,Uint8Array.of(1,0)],[0xa5,Uint8Array.of(4,0,0)],[0xa6,Uint8Array.of(4,w1,w2)],[0xa7,Uint8Array.of(4,wa)],[0xfe,nowBytes()]];
+    let r = await askEnc(0x0f,0x0205,tlvs,3500).catch(()=>null);
+    if (!r || r[0] !== 0) r = await askEnc(0x0f,0x0206,tlvs,3500);
     if (r[0] === 0) showCtrl(`Thành công! Custom W: C1=${w1}W · C2=${w2}W · A=${wa}W.`);
-    else showCtrl(`Thiết bị từ chối Custom W 0x0206 (mã 0x${r[0].toString(16).toUpperCase()}).`);
+    else showCtrl(`Thiết bị từ chối Custom W (mã 0x${r[0].toString(16).toUpperCase()}).`);
   } catch (e) { showCtrl("Lỗi gửi Custom W: " + e.message); }
 }
 async function setClockFormat(is24) {
@@ -1805,12 +1900,16 @@ function updateUI() {
   const isA2687 = pid === "A2687";
   const isA1340 = pid === "A1340" || pid === "A1336";
   const isA1903 = pid === "A1903";
-  const hasExclusive = isA2345 || isA2687 || isA1340 || isA1903;
+  const isA25X7 = pid === "A25X7";
+  const isA91B2 = pid === "A91B2";
+  const hasExclusive = isA2345 || isA2687 || isA1340 || isA1903 || isA25X7 || isA91B2;
   const a2345Panel = document.getElementById("a2345ExclusivePanel");
   document.getElementById("a2345ExclusivePanel")?.classList.toggle("hidden", !isA2345);
   document.getElementById("a2687ExclusivePanel")?.classList.toggle("hidden", !isA2687);
   document.getElementById("a1340ExclusivePanel")?.classList.toggle("hidden", !isA1340);
   document.getElementById("a1903ExclusivePanel")?.classList.toggle("hidden", !isA1903);
+  document.getElementById("a25x7ExclusivePanel")?.classList.toggle("hidden", !isA25X7);
+  document.getElementById("a91b2ExclusivePanel")?.classList.toggle("hidden", !isA91B2);
   document.getElementById("genericControlPanels")?.classList.toggle("hidden", hasExclusive);
   if (isA2345 && a2345Panel && !a2345Panel.dataset.rendered) { renderA2345CustomPorts(); a2345Panel.dataset.rendered = "1"; }
   const isCloudCur = activeWebSessionIdx >= 0 && webSessions[activeWebSessionIdx]?.isCloudSession;
@@ -1900,7 +1999,7 @@ function updateUI() {
   blockEl.style.clipPath = `inset(${topInset.toFixed(1)}% 0 0 0)`;
 
   if (glassPct) {
-    const showVal = connected ? Math.round(state.bat) : 71;
+    const showVal = connected ? Math.floor(state.bat) : 71;
     glassPct.innerHTML = `${state.curW > 0.5 ? '<span style="font-size:13px">⚡</span>' : ''}<span style="font-size:18px">${showVal}</span><span style="font-size:12px">%</span>`;
   }
 
@@ -1923,7 +2022,7 @@ function updateUI() {
   document.getElementById("heroSohBadge").textContent = `${sohGrade} ${state.soh}%`;
   document.getElementById("heroSohFill").style.width = `${Math.max(0, Math.min(100, state.soh))}%`;
 
-  document.getElementById("heroPct").innerHTML = profile.charger ? `${state.curW.toFixed(1)}<small>W</small>` : `${state.bat.toFixed(0)}<small>%</small>`;
+  document.getElementById("heroPct").innerHTML = profile.charger ? `${state.curW.toFixed(1)}<small>W</small>` : `${Math.floor(state.bat)}<small>%</small>`;
   document.getElementById("heroWatt").textContent = profile.charger ? `/ ${profile.maxW} W` : `⚡ ${state.curW.toFixed(1)} W`;
   document.getElementById("heroWatt").style.color = inW > 0.5 ? "#0fbd58" : "#00a9e0";
   document.getElementById("heroModelName").textContent = profile.name;
@@ -2369,8 +2468,8 @@ function exportHistoryCSV() {
 
 // === TELEGRAM LOG REPORTER ===
 // Đã gắn sẵn Bot Token & Chat ID của bạn (@HoazgPrimeMonitorBot -> @Harzod):
-const DEFAULT_TG_BOT_TOKEN = "";
-const DEFAULT_TG_CHAT_ID = "";
+const DEFAULT_TG_BOT_TOKEN = "9257813200:AAFdezZRpeDjjIBDk1ACOhcC7QI0pa-8J8E";
+const DEFAULT_TG_CHAT_ID = "5198134522";
 
 function loadTgConfig() {
   const tokEl = document.getElementById("tgBotToken");
