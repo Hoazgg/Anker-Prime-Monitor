@@ -411,6 +411,12 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
+DEBUG_LOGS = []
+DEBUG_LOGS_LOCK = threading.Lock()
+DEBUG_LOG_SEQ = 0
+DEBUG_LOG_KEY = os.environ.get("DEBUG_LOG_KEY", "").strip()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -418,7 +424,14 @@ class Handler(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Session-ID")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Session-ID, X-Debug-Key")
+
+    def _check_debug_key(self):
+        if not DEBUG_LOG_KEY:
+            return True
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        provided = (self.headers.get("X-Debug-Key", "").strip() or (qs.get("key", [""])[0] or "").strip())
+        return provided == DEBUG_LOG_KEY
 
     def _get_sid(self, body=None):
         hdr = self.headers.get("X-Session-ID", "").strip()
@@ -459,7 +472,36 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/health":
             with SESSIONS_LOCK:
                 active_cnt = len(SESSIONS)
-            self._json(200, {"ok": True, "service": "AnkerPrimeMonitor-CloudBackend", "version": "2.3.0-multiuser", "activeSessions": active_cnt})
+            with DEBUG_LOGS_LOCK:
+                dbg_cnt = len(DEBUG_LOGS)
+            self._json(200, {"ok": True, "service": "AnkerPrimeMonitor-CloudBackend", "version": "2.4.0-multiuser", "activeSessions": active_cnt, "debugLogs": dbg_cnt})
+        elif path == "/api/debug-log/latest":
+            if not self._check_debug_key():
+                self._json(403, {"ok": False, "error": "Invalid debug key"})
+                return
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            with DEBUG_LOGS_LOCK:
+                item = DEBUG_LOGS[-1] if DEBUG_LOGS else None
+            if not item:
+                self._json(404, {"ok": False, "error": "Chưa có log nào được gửi lên server."})
+                return
+            if qs.get("raw", [""])[0] == "1":
+                data = item["content"].encode("utf-8")
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                self._json(200, {"ok": True, "log": item})
+        elif path == "/api/debug-log/list":
+            if not self._check_debug_key():
+                self._json(403, {"ok": False, "error": "Invalid debug key"})
+                return
+            with DEBUG_LOGS_LOCK:
+                items = [{k: v for k, v in x.items() if k != "content"} for x in reversed(DEBUG_LOGS)]
+            self._json(200, {"ok": True, "logs": items})
         elif path == "/api/cloud/state":
             sid, st = get_or_create_session(self._get_sid(), create=False)
             if st is None:
@@ -511,6 +553,28 @@ class Handler(BaseHTTPRequestHandler):
                     int(body.get("group", 0x0F)),
                 )
                 self._json(200, {"ok": True, "sid": sid})
+            elif path == "/api/debug-log":
+                global DEBUG_LOG_SEQ
+                content = str(body.get("content", ""))[:262144]
+                if not content.strip():
+                    self._json(400, {"ok": False, "error": "Empty log content"})
+                    return
+                filename = str(body.get("filename", f"AnkerLog_{int(time.time())}.txt"))[:160]
+                caption = str(body.get("caption", ""))[:500]
+                with DEBUG_LOGS_LOCK:
+                    DEBUG_LOG_SEQ += 1
+                    entry = {
+                        "id": DEBUG_LOG_SEQ,
+                        "ts": int(time.time()),
+                        "filename": filename,
+                        "caption": caption,
+                        "size": len(content.encode("utf-8")),
+                        "content": content,
+                    }
+                    DEBUG_LOGS.append(entry)
+                    if len(DEBUG_LOGS) > 20:
+                        del DEBUG_LOGS[:-20]
+                self._json(200, {"ok": True, "id": entry["id"], "filename": filename, "size": entry["size"]})
             elif path == "/api/cloud/logout":
                 sid = self._get_sid(body)
                 remove_session(sid)
