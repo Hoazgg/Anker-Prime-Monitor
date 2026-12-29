@@ -281,7 +281,7 @@
   .brand small { display: block; font-size: 11px; color: var(--muted); }
 
   /* === LIQUID GLASS CONTROLS & INPUTS === */
-  select, input[type="text"], input[type="number"], input[type="password"] {
+  select, input[type="text"], input[type="email"], input[type="number"], input[type="password"] {
     background: var(--input-bg);
     color: var(--text);
     border: 1px solid var(--border-strong);
@@ -290,7 +290,7 @@
     font-size: 12.5px;
     outline: none;
   }
-  select:focus, input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:focus {
+  select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="number"]:focus, input[type="password"]:focus {
     border-color: var(--accent);
     box-shadow: 0 0 0 2px rgba(0, 169, 224, 0.22);
   }
@@ -2966,7 +2966,12 @@ function updateUI() {
     };
     const items = itemsMap[scrPid] || [[0,"Tối giản",ANKER_UI_ASSETS.clk0],[1,"Tinh vân",ANKER_UI_ASSETS.clk1],[2,"Cơ khí",ANKER_UI_ASSETS.clk2]];
     clkGrid.innerHTML = items.map(([id,name,src]) => `<button class="clock-card" onclick="selectBuiltinClock(${id}, this.querySelector('img')?.src)"><img src="${src}" alt="${name}"><span>${name}</span></button>`).join("");
+    // Reset stale preview from previous model to the new model's default theme (matching macOS onChange(of: modelCode))
+    if (!scrSource && !isNoLcd && items.length && typeof previewClockThumbOnCanvas === "function") {
+      previewClockThumbOnCanvas(items[0][2]);
+    }
   }
+  if (typeof fbRefreshBenchmarkIfModelChanged === "function") fbRefreshBenchmarkIfModelChanged(scrPid);
 
   document.getElementById("kpiBat").textContent = profile.charger ? `${sessionMah.toFixed(0)} mAh` : `${state.bat.toFixed(1)}%`;
   document.getElementById("kpiBatSub1").textContent = profile.charger ? profile.sub : `SOH: ${state.soh}% · Chu kỳ: ${state.cycles}/${profile.cycles}`;
@@ -4021,33 +4026,33 @@ function openDonateQrModal() {
     modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.58);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px";
     modal.onclick = (e) => { if (e.target === modal) modal.style.display = "none"; };
     modal.innerHTML = `
-      <div style="background:#fff;border-radius:20px;max-width:390px;width:100%;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.28);border:1px solid rgba(0,15,22,0.08)">
-        <div style="padding:14px 18px;background:#fffbeb;border-bottom:1px solid #fde68a;display:flex;align-items:center;justify-content:space-between">
+      <div style="background:var(--panel);color:var(--text);border-radius:20px;max-width:390px;width:100%;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.38);border:1px solid var(--border-strong)">
+        <div style="padding:14px 18px;background:var(--subcard);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
           <div>
-            <div style="font-size:15px;font-weight:800;color:#0f172a">☕ Buy Me a Coffee · Ủng hộ Hoazg</div>
-            <div style="font-size:11px;color:#64748b">Quét VietQR bằng mọi app Ngân hàng / MoMo (0% phí)</div>
+            <div style="font-size:15px;font-weight:800;color:var(--text)">☕ Buy Me a Coffee · Ủng hộ Hoazg</div>
+            <div style="font-size:11px;color:var(--muted)">Quét VietQR bằng mọi app Ngân hàng / MoMo (0% phí)</div>
           </div>
-          <button onclick="document.getElementById('bmcQrModal').style.display='none'" style="border:none;background:#f1f5f9;width:28px;height:28px;border-radius:50%;cursor:pointer;font-weight:800">×</button>
+          <button onclick="document.getElementById('bmcQrModal').style.display='none'" style="border:1px solid var(--border-strong);background:var(--panel);color:var(--text);width:28px;height:28px;border-radius:50%;cursor:pointer;font-weight:800">×</button>
         </div>
-        <div style="padding:18px;text-align:center;background:#f8fafc">
-          <img src="${DONATE_QR_DATA_URI}" alt="VietQR MB Bank" style="max-width:255px;width:100%;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,0.12)">
-          <div style="margin-top:12px;padding:10px 12px;background:#fff;border:1px solid rgba(0,15,22,0.08);border-radius:12px;display:flex;align-items:center;justify-content:space-between;text-align:left">
+        <div style="padding:18px;text-align:center;background:var(--card)">
+          <img src="${DONATE_QR_DATA_URI}" alt="VietQR MB Bank" style="max-width:255px;width:100%;border-radius:14px;background:#fff;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,0.18)">
+          <div style="margin-top:12px;padding:10px 12px;background:var(--panel);border:1px solid var(--border);border-radius:12px;display:flex;align-items:center;justify-content:space-between;text-align:left">
             <div>
-              <div style="font-size:11.5px;font-weight:700;color:#0f172a">MB Bank · HUYNH LE HOANG</div>
-              <div style="font-size:13px;font-weight:800;color:#00a9e0;font-family:monospace">0002701234567</div>
+              <div style="font-size:11.5px;font-weight:700;color:var(--text)">MB Bank · HUYNH LE HOANG</div>
+              <div style="font-size:13px;font-weight:800;color:var(--accent);font-family:monospace">0002701234567</div>
             </div>
             <button id="btnCopyDonateStk" class="btn primary" style="padding:6px 11px;font-size:11.5px" onclick="navigator.clipboard?.writeText('0002701234567');this.textContent='✓ Đã copy!';setTimeout(()=>this.textContent='📋 Copy STK',2000)">📋 Copy STK</button>
           </div>
-          <div style="margin-top:10px;font-size:11.5px;color:#64748b">Cảm ơn bạn đã yêu thích và ủng hộ dự án cá nhân phi lợi nhuận Anker Prime Monitor! ❤️</div>
+          <div style="margin-top:10px;font-size:11.5px;color:var(--muted)">Cảm ơn bạn đã yêu thích và ủng hộ dự án cá nhân phi lợi nhuận Anker Prime Monitor! ❤️</div>
         </div>
       </div>`;
     document.body.appendChild(modal);
   }
   modal.style.display = "flex";
 }
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { const m = document.getElementById("bmcQrModal"); if (m) m.style.display = "none"; }
-});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { const m = document.getElementById("bmcQrModal"); if (m && m.style.display !== "none") m.style.display = "none"; }
+}, true);
 
 _mountBrandGuard();
 setWebZoom(webZoom);
@@ -4189,7 +4194,12 @@ const DEFAULT_FIREBASE_CONFIG = {
   appId: "1:867945247268:web:01b5d42b46deadb5dfdeb1",
   measurementId: "G-1NGRB5NMJP"
 };
-let fbApp = null, fbAuth = null, fbDb = null, fbCurrentUser = null, fbGalleryCache = [];
+let fbApp = null, fbAuth = null, fbDb = null, fbCurrentUser = null, fbGalleryCache = [], fbLastBenchModel = "";
+function fbRefreshBenchmarkIfModelChanged(modelCode) {
+  if (!fbDb || !modelCode || fbLastBenchModel === modelCode) return;
+  fbLastBenchModel = modelCode;
+  fbSubmitAndLoadBenchmark();
+}
 
 function getFbConfig() {
   try {
@@ -4257,10 +4267,13 @@ function initFirebaseWeb() {
       fbUpdateAuthUI();
       if (u) {
         fbSyncAll();
-        fbSubmitAndLoadBenchmark();
       }
+      fbLastBenchModel = profile.code;
+      fbSubmitAndLoadBenchmark();
     });
     fbLoadGallery();
+    fbLastBenchModel = profile.code;
+    fbSubmitAndLoadBenchmark();
   } catch (e) {
     document.getElementById("fbSyncStatus").textContent = "Lỗi khởi tạo Firebase: " + e.message;
   }
