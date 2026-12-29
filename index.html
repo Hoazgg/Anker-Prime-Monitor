@@ -911,96 +911,169 @@
 
       <!-- A2345 Sub 1: Charging Mode -->
       <div id="a2345-sub-mode" class="card col">
-        <h3>Charging Mode (5 chế độ chính hãng A2345)</h3>
+        <h3>Charging Mode (5 chế độ chính hãng A2345 · 0x0206)</h3>
         <div class="col" style="gap:8px">
-          <button class="btn" style="text-align:left;padding:12px" onclick="setA2345Mode(0,'AI Power Mode')"><strong>AI Power Mode</strong><div class="kpi-sub">Tự động nhận diện thiết bị và phân bổ công suất tối ưu</div></button>
-          <button class="btn" style="text-align:left;padding:12px" onclick="setA2345Mode(1,'Port Priority Allocation')"><strong>Port Priority Allocation</strong><div class="kpi-sub">Chọn tối đa 2 cổng ưu tiên nhận công suất cao nhất (C1–C4)</div></button>
-          <button class="btn" style="text-align:left;padding:12px" onclick="setA2345Mode(2,'Dual-Laptop Mode')"><strong>Dual-Laptop Mode</strong><div class="kpi-sub">Ưu tiên cấp công suất tối đa cho 2 laptop cùng lúc</div></button>
-          <button class="btn" style="text-align:left;padding:12px" onclick="setA2345Mode(3,'Low Current Mode')"><strong>Low Current Mode</strong><div class="kpi-sub">Giảm dòng đầu ra bảo vệ pin điện thoại / thiết bị nhỏ</div></button>
-          <button class="btn" style="text-align:left;padding:12px" onclick="setA2345Mode(4,'Custom Mode');switchA2345Sub('custom')"><strong>Custom Mode →</strong><div class="kpi-sub">Tùy chỉnh công suất (W) và giao thức sạc (UFCS, SCP, PD12V, PPS) cho từng cổng</div></button>
+          <button class="btn a2345-mode-btn" data-mode="1" style="text-align:left;padding:12px" onclick="setA2345Mode(1,'AI Power Mode')"><strong>AI Power Mode</strong><div class="kpi-sub">Tự động nhận diện thiết bị và phân bổ công suất tối ưu</div></button>
+          <button class="btn a2345-mode-btn" data-mode="2" style="text-align:left;padding:12px" onclick="setA2345Mode(2,'Port Priority Allocation')"><strong>Port Priority Allocation</strong><div class="kpi-sub">Chọn tối đa 2 cổng ưu tiên nhận công suất cao nhất (C1–C4)</div></button>
+          <div id="a2345PrioRow" class="row hidden" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--subcard);gap:8px">
+            <span style="font-size:12px;color:var(--muted)">Chọn tối đa 2 cổng ưu tiên (0x020C):</span>
+            <button class="btn a2345-prio-btn" data-bit="1" style="padding:4px 10px" onclick="toggleA2345Prio(1)">C1</button>
+            <button class="btn a2345-prio-btn" data-bit="2" style="padding:4px 10px" onclick="toggleA2345Prio(2)">C2</button>
+            <button class="btn a2345-prio-btn" data-bit="4" style="padding:4px 10px" onclick="toggleA2345Prio(4)">C3</button>
+            <button class="btn a2345-prio-btn" data-bit="8" style="padding:4px 10px" onclick="toggleA2345Prio(8)">C4</button>
+          </div>
+          <button class="btn a2345-mode-btn" data-mode="3" style="text-align:left;padding:12px" onclick="setA2345Mode(3,'Dual-Laptop Mode')"><strong>Dual-Laptop Mode</strong><div class="kpi-sub">Ưu tiên cấp công suất tối đa cho 2 laptop cùng lúc</div></button>
+          <button class="btn a2345-mode-btn" data-mode="4" style="text-align:left;padding:12px" onclick="setA2345Mode(4,'Low Current Mode')"><strong>Low Current Mode</strong><div class="kpi-sub">Giảm dòng đầu ra bảo vệ pin điện thoại / thiết bị nhỏ</div></button>
+          <button class="btn a2345-mode-btn" data-mode="5" style="text-align:left;padding:12px" onclick="setA2345Mode(5,'Custom Mode');switchA2345Sub('custom')"><strong>Custom Mode →</strong><div class="kpi-sub">Tùy chỉnh công suất (W) và giao thức sạc (UFCS, SCP, PD12V, PPS) cho từng cổng</div></button>
         </div>
       </div>
 
       <!-- A2345 Sub 2: Custom Mode & Charging Protocol -->
       <div id="a2345-sub-custom" class="card col hidden">
         <div class="row" style="justify-content:space-between">
-          <h3>Add / Edit Custom Mode &amp; Charging Protocol</h3>
+          <h3>Add / Edit Custom Mode &amp; Charging Protocol (0x0206 mode=5)</h3>
           <span id="a2345TotalCustom" class="badge" style="color:#00a9e0">Tổng: 250W / 250W</span>
         </div>
+        <label class="row" style="font-size:12px"><input id="a2345CustomAutoExit" type="checkbox"> Auto Exit (tự quay về AI Power khi rút hết tải)</label>
         <div id="a2345CustomPortsBox" class="col" style="gap:10px"></div>
         <button class="btn primary" onclick="applyA2345CustomMode()">Áp dụng cấu hình Custom Mode tới A2345</button>
       </div>
 
       <!-- A2345 Sub 3: Clock Display & Theme -->
       <div id="a2345-sub-clock" class="card col hidden">
-        <h3>Clock Display &amp; Clock Theme</h3>
-        <label class="row"><input id="a2345ClkEn" type="checkbox" checked> <strong>Clock Display</strong> (Tự chuyển đồng hồ sau khi hết Screen Timeout)</label>
-        <label class="row"><input id="a2345HolEn" type="checkbox"> <strong>Holiday Update</strong> (Màn hình chờ lễ hội)</label>
+        <h3>Clock Display &amp; Clock Theme (0x0205 / 0x020F / 0x0210 / 0x0203)</h3>
+        <label class="row"><input id="a2345ClkEn" type="checkbox" checked onchange="setA2345ClockSwitch(this.checked)"> <strong>Clock Display</strong> (Bật/tắt màn hình chờ đồng hồ · 0x0205)</label>
+        <label class="row"><input id="a2345HolEn" type="checkbox" onchange="setA2345HolidaySwitch(this.checked)"> <strong>Holiday Update</strong> (Màn hình chờ lễ hội · 0x020F)</label>
         <div class="row">
-          <span style="min-width:140px">Clock Theme:</span>
+          <span style="min-width:140px">Clock Theme (0x0205):</span>
           <select id="a2345ClkTheme" onchange="selectBuiltinClock(+this.value)">
             <option value="0">Standard · Theme 1 (Flip 08:40)</option>
             <option value="1">Standard · Theme 2 (Digital)</option>
             <option value="2">Standard · Theme 3 (Silver)</option>
-            <option value="3">Futuristic · Celestial</option>
-            <option value="4">Futuristic · Robotic</option>
-            <option value="5">Cosmic · Starfield</option>
+            <option value="3">Futuristic · Celestial (Wi-Fi)</option>
+            <option value="4">Futuristic · Robotic (Wi-Fi)</option>
+            <option value="5">Cosmic · Lunar (Wi-Fi)</option>
+            <option value="6">Cosmic · Galactic (Wi-Fi)</option>
+            <option value="7">Cosmic · Meteorite (Wi-Fi)</option>
           </select>
         </div>
         <div class="row">
-          <span style="min-width:140px">Clock Format:</span>
-          <button class="btn" onclick="setClockFormat(true)">24-Hour Clock</button>
-          <button class="btn" onclick="setClockFormat(false)">12-Hour Clock</button>
+          <span style="min-width:140px">Clock Format (0x0210):</span>
+          <button class="btn" id="a2345Fmt24Btn" onclick="setClockFormat(true)">24-Hour Clock</button>
+          <button class="btn" id="a2345Fmt12Btn" onclick="setClockFormat(false)">12-Hour Clock</button>
         </div>
         <div class="row">
-          <span style="min-width:140px">Time &amp; Repeat:</span>
+          <span style="min-width:140px">Time &amp; Repeat (0x0213):</span>
           <input id="a2345ClkStart" type="text" value="08:00" style="width:76px">
           <span>–</span>
           <input id="a2345ClkEnd" type="text" value="23:00" style="width:76px">
-          <select id="a2345ClkRepeat"><option>Every Day</option><option>Weekdays</option><option>Weekends</option></select>
+          <select id="a2345ClkRepeat"><option value="Every Day">Every Day</option><option value="Weekdays">Weekdays</option><option value="Weekends">Weekends</option></select>
+          <button class="btn primary" onclick="saveA2345ClockSchedule()">Lưu giờ</button>
         </div>
         <div class="row">
-          <span style="min-width:140px">Screen Timeout:</span>
-          <button class="btn" onclick="sendTimeout(30)">30s</button>
-          <button class="btn" onclick="sendTimeout(60)">1 min</button>
-          <button class="btn" onclick="sendTimeout(300)">5 min</button>
-          <button class="btn" onclick="sendTimeout(0)">Never</button>
+          <span style="min-width:140px">Screen Timeout (0x0203):</span>
+          <button class="btn a2345-to-btn" data-to="1" onclick="sendA2345Timeout(1)">30s</button>
+          <button class="btn a2345-to-btn" data-to="2" onclick="sendA2345Timeout(2)">1 min</button>
+          <button class="btn a2345-to-btn" data-to="3" onclick="sendA2345Timeout(3)">5 min</button>
+          <button class="btn a2345-to-btn" data-to="4" onclick="sendA2345Timeout(4)">30 min</button>
+          <button class="btn a2345-to-btn" data-to="0" onclick="sendA2345Timeout(0)">Luôn bật (Never)</button>
+        </div>
+        <div class="row" style="padding-top:8px;border-top:1px solid var(--border)">
+          <span style="min-width:140px">Ảnh Custom URL (0x0205):</span>
+          <input id="a2345CustomUrlInput" type="text" placeholder="https://.../wallpaper-264x110.jpg" style="flex:1">
+          <button class="btn primary" onclick="applyA2345CustomUrl()">Nạp Wi-Fi</button>
         </div>
       </div>
 
-      <!-- A2345 Sub 4: Manage Power Schedule -->
+      <!-- A2345 Sub 4: Điều khiển công tắc (0x0207) + Hẹn giờ tắt máy (0x0209) + Lịch trình điện (0x0208) -->
       <div id="a2345-sub-schedule" class="card col hidden">
-        <h3>Manage Power Schedule (Lịch bật / tắt nguồn)</h3>
-        <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
-          <label class="row"><input id="a2345OnEn" type="checkbox"> <strong>Set Power On Timer</strong></label>
-          <div class="row">
-            <input id="a2345OnTime" type="text" value="07:00" style="width:76px">
-            <select id="a2345OnRep"><option>Never</option><option>Every Day</option><option>Weekdays</option><option>Weekends</option></select>
+        <h3>Điều khiển công tắc từng cổng · Hẹn giờ tắt &amp; Lịch trình điện</h3>
+        <div id="a2345PortTabs" class="row" style="gap:6px;flex-wrap:wrap">
+          <button class="btn primary a2345-port-tab" data-port="0" onclick="selectA2345ControlPort(0)">C1</button>
+          <button class="btn a2345-port-tab" data-port="1" onclick="selectA2345ControlPort(1)">C2</button>
+          <button class="btn a2345-port-tab" data-port="2" onclick="selectA2345ControlPort(2)">C3</button>
+          <button class="btn a2345-port-tab" data-port="3" onclick="selectA2345ControlPort(3)">C4</button>
+          <button class="btn a2345-port-tab" data-port="4" onclick="selectA2345ControlPort(4)">A (A1+A2)</button>
+        </div>
+
+        <div style="padding:12px;border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;gap:10px">
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <div>
+              <strong id="a2345PortTitle">Cài đặt cổng · USB-C 1</strong>
+              <div id="a2345PortSub" style="font-size:12px;color:var(--muted)">Đầu ra đang cấp điện bình thường (0x0207)</div>
+            </div>
+            <div class="row" style="gap:8px">
+              <button id="a2345TimerBtn" class="btn" onclick="toggleA2345TimerPanel()">⏱ Hẹn giờ tắt</button>
+              <button id="a2345PowerBtn" class="btn primary" onclick="toggleA2345SelectedPortPower()">⏻ Đang BẬT</button>
+            </div>
+          </div>
+
+          <div id="a2345TimerPanel" class="hidden" style="padding:10px;border:1px dashed var(--border);border-radius:10px;display:flex;flex-direction:column;gap:8px">
+            <strong style="font-size:13px">Chọn Hẹn giờ tắt máy (0x0209):</strong>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <button class="btn" onclick="setA2345PortTimer(a2345SelectedPort, 0)">Tắt</button>
+              <button class="btn" onclick="setA2345PortTimer(a2345SelectedPort, 60)">1 giờ</button>
+              <button class="btn" onclick="setA2345PortTimer(a2345SelectedPort, 120)">2 giờ</button>
+              <button class="btn" onclick="setA2345PortTimer(a2345SelectedPort, 180)">3 giờ</button>
+              <span style="font-size:12px;color:var(--muted);margin-left:6px">Tùy chỉnh:</span>
+              <input id="a2345TimerCustomH" type="number" min="0" max="23" value="1" style="width:54px"> <span style="font-size:12px">giờ</span>
+              <input id="a2345TimerCustomM" type="number" min="0" max="59" step="5" value="30" style="width:54px"> <span style="font-size:12px">phút</span>
+              <button class="btn primary" onclick="applyA2345CustomTimer()">Áp dụng</button>
+            </div>
+          </div>
+
+          <div id="a2345SchedSummary" style="font-size:12px;color:var(--muted);padding:8px 10px;border-radius:8px;background:rgba(128,128,128,0.08)">
+            Lịch trình điện: Bắt đầu: Đang tắt · Kết thúc: Đang tắt
           </div>
         </div>
-        <div class="row" style="justify-content:space-between;padding:8px 0">
-          <label class="row"><input id="a2345OffEn" type="checkbox"> <strong>Set Power Off Timer</strong></label>
-          <div class="row">
-            <input id="a2345OffTime" type="text" value="23:00" style="width:76px">
-            <select id="a2345OffRep"><option>Never</option><option>Every Day</option><option>Weekdays</option><option>Weekends</option></select>
+
+        <div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px">
+          <div class="row" style="justify-content:space-between">
+            <label class="row"><input id="a2345OnEn" type="checkbox"> <strong>Đặt hẹn giờ bật nguồn (Start)</strong></label>
+            <input id="a2345OnTime" type="text" value="18:00" style="width:76px">
+          </div>
+          <div id="a2345OnDays" class="row" style="gap:4px;flex-wrap:wrap"></div>
+        </div>
+        <div style="padding:10px 0;display:flex;flex-direction:column;gap:8px">
+          <div class="row" style="justify-content:space-between">
+            <label class="row"><input id="a2345OffEn" type="checkbox"> <strong>Đặt hẹn giờ tắt nguồn (End)</strong></label>
+            <input id="a2345OffTime" type="text" value="02:00" style="width:76px">
+          </div>
+          <div id="a2345OffDays" class="row" style="gap:4px;flex-wrap:wrap"></div>
+        </div>
+        <button class="btn primary" onclick="saveA2345PowerSchedule()">Lưu Lịch trình điện cho cổng đang chọn (0x0208)</button>
+
+        <div style="margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;gap:8px">
+          <div class="row" style="justify-content:space-between">
+            <strong>🏷 Ghi chú cổng (DevNote · Anker Cloud)</strong>
+            <button class="btn" onclick="loadA2345PortRemarks()">Tải lại</button>
+          </div>
+          <div id="a2345RemarkRow1" class="row" style="gap:6px">
+            <strong id="a2345RemarkLbl1" style="min-width:28px">C1</strong>
+            <input id="a2345RemarkInp1" type="text" placeholder="Nhập ghi chú cổng (vd: Qi2 25W, MacBook...)" style="flex:1">
+            <button class="btn primary" onclick="saveA2345PortRemark(1)">Lưu ghi chú</button>
+          </div>
+          <div id="a2345RemarkRow2" class="row hidden" style="gap:6px">
+            <strong style="min-width:28px">A2</strong>
+            <input id="a2345RemarkInp2" type="text" placeholder="Ghi chú cổng USB-A 2..." style="flex:1">
+            <button class="btn primary" onclick="saveA2345PortRemark(2)">Lưu A2</button>
           </div>
         </div>
-        <button class="btn primary" onclick="showCtrl('Đã lưu lịch Power Schedule cho A2345.')">Lưu lịch Power Schedule</button>
       </div>
 
       <!-- A2345 Sub 5: Settings & Wi-Fi 2.4GHz -->
       <div id="a2345-sub-wifi" class="card col hidden">
         <h3>Settings · Brightness · Knob &amp; Wi-Fi 2.4GHz</h3>
         <div class="row">
-          <span style="min-width:160px">Screen Brightness:</span>
-          <input id="a2345Bright" type="range" min="10" max="100" step="5" value="80" oninput="document.getElementById('a2345BrightVal').textContent=this.value+'%'" style="flex:1">
+          <span style="min-width:160px">Screen Brightness (20–100%):</span>
+          <input id="a2345Bright" type="range" min="20" max="100" step="5" value="80" oninput="document.getElementById('a2345BrightVal').textContent=this.value+'%'" style="flex:1">
           <strong id="a2345BrightVal" style="min-width:44px;color:#00a9e0">80%</strong>
           <button class="btn primary" onclick="sendBrightness(+document.getElementById('a2345Bright').value)">Save</button>
         </div>
         <div class="row">
-          <span style="min-width:160px">Knob Orientation:</span>
-          <button class="btn" onclick="showCtrl('Đã đặt chiều xoay núm A2345: Forward')">Forward (Thuận)</button>
-          <button class="btn" onclick="showCtrl('Đã đặt chiều xoay núm A2345: Reverse')">Reverse (Ngược)</button>
+          <span style="min-width:160px">Knob Orientation (0x020E):</span>
+          <button class="btn" id="a2345KnobFwdBtn" onclick="setA2345Knob(false)">Forward (Thuận)</button>
+          <button class="btn" id="a2345KnobRevBtn" onclick="setA2345Knob(true)">Reverse (Ngược)</button>
         </div>
         <div class="col" style="padding-top:10px;border-top:1px solid var(--border)">
           <strong>Select Wi-Fi Network (Chỉ hỗ trợ băng tần 2.4GHz)</strong>
@@ -1730,7 +1803,7 @@ function posixTzPadded40() { const s=ascii(posixTz(new Date().getTimezoneOffset(
 const ascii = s => new TextEncoder().encode(s);
 const cleanAscii = b => [...b].filter(c=>c>=32&&c<=126).map(c=>String.fromCharCode(c)).join("");
 const xor = b => b.reduce((a,x)=>a^x,0);
-const tlv = items => cat(...items.map(([t,v])=>cat([t,v.length],v)));
+const tlv = items => cat(...items.map(([t,v])=>v.length > 255 ? cat([t, v.length & 255, (v.length >> 8) & 255], v) : cat([t,v.length],v)));
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 function untlv(p, off=null) {
   const m = new Map(); let i = off !== null ? off : (p.length && p[0] < 0xa0 ? 1 : 0);
@@ -1895,6 +1968,12 @@ async function askPlain(group, cmd, items, ms=3000) {
   const p = waitCmd(cmd, ms); await sendFrame(group, cmd, tlv(items), false); return p;
 }
 async function askEnc(group, cmd, items, ms=5000) {
+  const curSlot = activeWebSessionIdx >= 0 ? webSessions[activeWebSessionIdx] : null;
+  if (curSlot && curSlot.isCloudSession) {
+    await sendEnc(group, cmd, items);
+    setTimeout(() => webCloudRefresh(curSlot.cloudPn, curSlot.cloudSn), 500);
+    return new Uint8Array([0]);
+  }
   const p = waitCmd(cmd, ms); await sendEnc(group, cmd, items); return p;
 }
 
@@ -2599,10 +2678,21 @@ async function sendTrickle(on) {
     }
   } catch (e) { showCtrl("Lỗi gửi lệnh sạc nhỏ giọt: " + e.message); }
 }
-async function sendBrightness(v) { if (!connected) return; await sendEnc(0x0f, 0x0204, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,v)],[0xfe,nowBytes()]]); showCtrl(`Đã chỉnh độ sáng ${v}%.`); }
+async function sendBrightness(v) {
+  if (!connected) return;
+  const val = profile.code === "A2345" ? Math.max(20, Math.min(100, Math.round(v / 5) * 5)) : Math.max(10, Math.min(100, v));
+  await sendEnc(0x0f, 0x0204, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,val)],[0xfe,nowBytes()]]);
+  showCtrl(`Đã chỉnh độ sáng ${val}% (0x0204).`);
+}
 async function sendScreenTimeout(i) {
   if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
   try {
+    if (profile.code === "A2345") {
+      // A2345 0x0203 exact: 0=Never, 1=30s, 2=60s, 3=5m, 4=30m
+      const mode = (i === 30) ? 1 : (i === 60) ? 2 : (i === 300) ? 3 : (i === 1800) ? 4 : (i >= 5 ? 0 : Math.max(0, Math.min(4, i)));
+      await sendA2345Timeout(mode);
+      return;
+    }
     if (transportMode === "cbc2215") {
       const r = await askEnc(0x11, 0x0503, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,i)]], 3500);
       showCtrl(r[0]===0 ? "Thành công! Đã đổi thời gian tắt màn hình A1340." : `Phản hồi Screen Timeout (0x0503): mã 0x${r[0].toString(16).toUpperCase()}.`);
@@ -2612,7 +2702,12 @@ async function sendScreenTimeout(i) {
     }
   } catch (e) { showCtrl("Lỗi chỉnh thời gian tắt màn hình: " + e.message); }
 }
-async function sendPortSwitch(idx, on) { if (transportMode!=="gcm8C85") return showCtrl("Chỉ khả dụng trên củ sạc Prime GCM (A2687/A2345)."); await sendEnc(0x0f, 0x0207, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,idx)],[0xa3,Uint8Array.of(1,on?1:0)],[0xfe,nowBytes()]]); showCtrl(`Đã ${on?"BẬT":"TẮT"} cổng ${idx+1}.`); }
+async function sendPortSwitch(idx, on) {
+  const isCloud = activeWebSessionIdx >= 0 && webSessions[activeWebSessionIdx]?.isCloudSession;
+  if (transportMode !== "gcm8C85" && !isCloud && !profile.charger) return showCtrl("Chỉ khả dụng trên củ sạc Prime (A2687/A2345).");
+  await sendEnc(0x0f, 0x0207, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,idx)],[0xa3,Uint8Array.of(1,on?1:0)],[0xfe,nowBytes()]]);
+  showCtrl(`Đã ${on?"BẬT":"TẮT"} cổng ${idx < 4 ? ("C" + (idx + 1)) : "USB-A"} (0x0207)${isCloud ? " qua Cloud MQTT" : ""}.`);
+}
 async function emergencyCutAll() { for(let i=0;i<3;i++) await sendPortSwitch(i,false); }
 async function sendCustomWatts() { if (transportMode!=="gcm8C85") return showCtrl("Chỉ khả dụng trên củ sạc Prime GCM."); const w1=+document.getElementById("cw1").value, w2=+document.getElementById("cw2").value, w3=+document.getElementById("cw3").value; await sendEnc(0x0f,0x0206,[[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,4)],[0xa3,Uint8Array.of(4,1,0,w1,w2,w3)],[0xa4,Uint8Array.of(4,255,0,0,255,0,0,255,0,0)],[0xfe,nowBytes()]]); showCtrl(`Đã áp dụng Custom W: ${w1}/${w2}/${w3}W.`); }
 async function setPowerMode(m) {
@@ -2641,18 +2736,22 @@ async function sendPowerBankCustomW() {
 }
 async function setClockFormat(is24) {
   if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
+  const isA2345 = profile.code === "A2345";
   const isGen2Battery = ["A110A", "A110B", "A110G", "A1341"].includes(profile.code);
-  const cmd = isGen2Battery ? 0x0207 : 0x021f;
-  // Exact AKIoTKit BatteryCommonAdapter: Gen2 power banks use 0x0207 TLV 0xA9 (0 = 24h, 1 = 12h per 2907_SettingRow.js)
-  const tlvs = isGen2Battery
-    ? [[0xa1,unhex("21")],[0xa9,Uint8Array.of(1,is24?0:1)],[0xfe,nowBytes()]]
-    : [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,is24?1:0)],[0xfe,nowBytes()]];
+  const cmd = isA2345 ? 0x0210 : (isGen2Battery ? 0x0207 : 0x021f);
+  // A2345 uses 0x0210 (0=12h, 1=24h); Gen2 batteries use 0x0207 TLV 0xA9 (0=24h, 1=12h)
+  const tlvs = isA2345
+    ? [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,is24?1:0)],[0xfe,nowBytes()]]
+    : isGen2Battery
+      ? [[0xa1,unhex("21")],[0xa9,Uint8Array.of(1,is24?0:1)],[0xfe,nowBytes()]]
+      : [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,is24?1:0)],[0xfe,nowBytes()]];
   try {
+    if (isA2345) { a2345State.clock24h = !!is24; a2345LastCmdAt = Date.now(); syncA2345ControlsUI(); }
     const r = await askEnc(0x0f,cmd,tlvs,4000);
-    await syncClockNow(true);
+    if (!isA2345) await syncClockNow(true);
     const hexCmd = "0x" + cmd.toString(16).toUpperCase().padStart(4,"0");
-    showCtrl(r[0]===0 ? `Thành công! Đã chuyển đồng hồ sang ${is24?"24 giờ":"12 giờ"}.` : `Đã đồng bộ giờ (${hexCmd} mã 0x${r[0].toString(16).toUpperCase()}).`);
-  } catch { await syncClockNow(true); showCtrl("Đã đồng bộ giờ máy tính."); }
+    showCtrl(r[0]===0 ? `Thành công! Đã chuyển đồng hồ sang ${is24?"24 giờ":"12 giờ"} (${hexCmd}).` : `Đã gửi (${hexCmd} mã 0x${r[0].toString(16).toUpperCase()}).`);
+  } catch { if (!isA2345) await syncClockNow(true); showCtrl("Đã gửi lệnh đồng hồ."); }
 }
 async function setDeviceLang(code) {
   if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
@@ -2959,13 +3058,33 @@ function updateUI() {
       A110B: [[0,"Tối giản",ANKER_UI_ASSETS.clk0],[1,"Tinh vân",ANKER_UI_ASSETS.clk1],[2,"Cơ khí",ANKER_UI_ASSETS.clk2],[3,"Ngộ Không 1",ANKER_UI_ASSETS.clkG0],[4,"Ngộ Không 2",ANKER_UI_ASSETS.clkG1],[5,"Ngộ Không 3",ANKER_UI_ASSETS.clkG2]],
       A1340: [[0,"Theme 1 · Đơn giản",ANKER_UI_ASSETS.a1340_t1],[1,"Theme 2 · Nâng cao",ANKER_UI_ASSETS.a1340_t2]],
       A1336: [[0,"Theme 1 · Đơn giản",ANKER_UI_ASSETS.a1340_t1],[1,"Theme 2 · Nâng cao",ANKER_UI_ASSETS.a1340_t2]],
-      A2345: [[0,"Theme 1 · Flip",ANKER_UI_ASSETS.a2345_t1],[1,"Theme 2 · Digital",ANKER_UI_ASSETS.a2345_t2],[2,"Theme 3 · Silver",ANKER_UI_ASSETS.a2345_t3]],
+      A2345: [
+        [0,"Theme 1 · Flip",ANKER_UI_ASSETS.a2345_t1],
+        [1,"Theme 2 · Digital",ANKER_UI_ASSETS.a2345_t2],
+        [2,"Theme 3 · Silver",ANKER_UI_ASSETS.a2345_t3],
+        [3,"Celestial (Wi-Fi)",A2345_THEME_PRESETS[3].url],
+        [4,"Robotic (Wi-Fi)",A2345_THEME_PRESETS[4].url],
+        [5,"Lunar (Wi-Fi)",A2345_THEME_PRESETS[5].url],
+        [6,"Galactic (Wi-Fi)",A2345_THEME_PRESETS[6].url],
+        [7,"Meteorite (Wi-Fi)",A2345_THEME_PRESETS[7].url]
+      ],
       A25X7: [[0,"Theme 1",ANKER_UI_ASSETS.a25x7_t1],[1,"Theme 2",ANKER_UI_ASSETS.a25x7_t2],[2,"Theme 3",ANKER_UI_ASSETS.a25x7_t3]],
       A91B2: [[0,"Theme 1",ANKER_UI_ASSETS.a91b2_t1],[1,"Theme 2",ANKER_UI_ASSETS.a91b2_t2],[2,"Theme 3",ANKER_UI_ASSETS.a91b2_t3],[3,"Easter Egg 1",ANKER_UI_ASSETS.a91b2_e1],[4,"Easter Egg 2",ANKER_UI_ASSETS.a91b2_e2],[5,"Easter Egg 3",ANKER_UI_ASSETS.a91b2_e3]],
       A2687: [[0,"Màn hình mặc định",ANKER_UI_ASSETS.A2687_base]]
     };
     const items = itemsMap[scrPid] || [[0,"Tối giản",ANKER_UI_ASSETS.clk0],[1,"Tinh vân",ANKER_UI_ASSETS.clk1],[2,"Cơ khí",ANKER_UI_ASSETS.clk2]];
-    clkGrid.innerHTML = items.map(([id,name,src]) => `<button class="clock-card" onclick="selectBuiltinClock(${id}, this.querySelector('img')?.src)"><img src="${src}" alt="${name}"><span>${name}</span></button>`).join("");
+    const isWideScr = (scrPid === "A2345" || scrPid === "A25X7");
+    clkGrid.style.gridTemplateColumns = isWideScr ? "repeat(2, minmax(0, 1fr))" : "";
+    const wideRatio = scrPid === "A25X7" ? "264 / 88" : "480 / 200";
+    clkGrid.innerHTML = items.map(([id,name,src]) => {
+      if (isWideScr) {
+        const clkOv = (scrPid === "A2345" && id >= 3)
+          ? `<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,0.9)"><div style="font:700 18px/1.05 ui-monospace,monospace;color:#fff">08:40</div><div style="font:500 9px/1.2 sans-serif;color:rgba(255,255,255,0.88)">Jan. 14th / Tues.</div></div>`
+          : "";
+        return `<button class="clock-card" style="width:100%" onclick="selectBuiltinClock(${id}, this.querySelector('img')?.src)"><div style="position:relative;width:100%;aspect-ratio:${wideRatio};overflow:hidden;border-radius:8px;background:#000"><img src="${src}" alt="${name}" style="width:100%;height:100%;object-fit:cover;display:block">${clkOv}</div><span>${name}</span></button>`;
+      }
+      return `<button class="clock-card" onclick="selectBuiltinClock(${id}, this.querySelector('img')?.src)"><img src="${src}" alt="${name}"><span>${name}</span></button>`;
+    }).join("");
     // Reset stale preview from previous model to the new model's default theme (matching macOS onChange(of: modelCode))
     if (!scrSource && !isNoLcd && items.length && typeof previewClockThumbOnCanvas === "function") {
       previewClockThumbOnCanvas(items[0][2]);
@@ -3361,6 +3480,15 @@ function encodeJpeg444(rgba, w, h, q) {
 
 async function uploadCurrentCanvasJPEG(preferredQ) {
   if (!connected || isUploading) return;
+  const curSlot = activeWebSessionIdx >= 0 ? webSessions[activeWebSessionIdx] : null;
+  if (profile.id === "A2345") {
+    document.getElementById("uploadMsg").textContent = "A2345 không hỗ trợ truyền ảnh từng mảnh BLE 0x0207 (0x0207 trên A2345 là công tắc cổng USB). Hãy chọn 1 trong 8 mặt đồng hồ A2345 hoặc dán link ảnh HTTPS (JPG 264×110) trong mục Clock Display để nạp qua Wi-Fi (0x0205).";
+    return;
+  }
+  if (curSlot && curSlot.isCloudSession) {
+    document.getElementById("uploadMsg").textContent = "Tải ảnh từng gói qua BLE (0x0207/0x0220/0x0221) chỉ hỗ trợ qua kết nối Bluetooth trực tiếp, không thể truyền qua Cloud MQTT.";
+    return;
+  }
   if (transportMode === "cbc2215") {
     document.getElementById("uploadMsg").textContent = "Phần cứng Anker Prime A1340 / A1336 (Gen 1 · 2215) không hỗ trợ nạp ảnh JPEG màn hình chờ qua BLE. Bạn hãy vào tab Điều khiển để đổi Theme 1 / Theme 2 (0x0504).";
     return;
@@ -3473,6 +3601,10 @@ function previewClockThumbOnCanvas(thumbSrc) {
 async function selectBuiltinClock(styleId=0, thumbSrc="") {
   if (thumbSrc) previewClockThumbOnCanvas(thumbSrc);
   if (!connected) { document.getElementById("uploadMsg").textContent = "Hãy kết nối BLE/Cloud với thiết bị trước."; return; }
+  if (profile.id === "A2345") {
+    await applyA2345ThemePreset(styleId);
+    return;
+  }
   if (profile.id === "A1340" || profile.id === "A1336" || transportMode === "cbc2215") {
     await sendEnc(0x11, 0x0504, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1, styleId === 1 ? 1 : 0)]]);
     document.getElementById("uploadMsg").textContent = `Đã đổi giao diện ${profile.id} sang ${styleId === 1 ? "Theme 2 · Nâng cao" : "Theme 1 · Đơn giản"}.`;
@@ -3663,34 +3795,376 @@ function _mountBrandGuard() {
   obs.observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
-// === A2345 EXCLUSIVE CONTROL HELPERS ===
-const a2345PortCfg = [
-  { name:"C1", max:140, w:100, proto:true },
-  { name:"C2", max:100, w:65, proto:true },
-  { name:"C3", max:100, w:45, proto:true },
-  { name:"C4", max:100, w:20, proto:true },
-  { name:"A1+A2", max:24, w:20, proto:false }
+// === A2345 EXCLUSIVE CONTROL HELPERS (Verified Official Protocol: 0x0203, 0x0205, 0x0206 [1..5], 0x0208, 0x020C, 0x020E, 0x020F, 0x0210, 0x0213) ===
+const A2345_THEME_PRESETS = [
+  { id:0, title:"Theme 1 · Flip", type:0, themeId:0, crc:0, url:"" },
+  { id:1, title:"Theme 2 · Digital", type:1, themeId:0, crc:0, url:"" },
+  { id:2, title:"Theme 3 · Silver", type:2, themeId:0, crc:0, url:"" },
+  { id:3, title:"Celestial (Wi-Fi)", type:3, themeId:948897111, crc:0x40914327, url:"https://public-aiot-ore-qa.s3.dualstack.us-west-2.amazonaws.com/anker-power/public/banner/2025/03/26/iot-admin/T5IyObNNgxhUVPH8/%E6%B0%94%E6%B3%A1.jpg" },
+  { id:4, title:"Robotic (Wi-Fi)", type:3, themeId:236632206, crc:0x756eab66, url:"https://public-aiot-ore-qa.s3.dualstack.us-west-2.amazonaws.com/anker-power/public/banner/2025/03/26/iot-admin/ZOXFASuOK3154M0O/%E6%9C%BA%E7%94%B2.jpg" },
+  { id:5, title:"Lunar (Wi-Fi)", type:3, themeId:938963984, crc:0xbd2ddca7, url:"https://public-aiot-ore-qa.s3.dualstack.us-west-2.amazonaws.com/anker-power/public/banner/2025/03/26/iot-admin/dTHYjLQQJXwkoXJC/%E6%9C%88%E7%90%83.jpg" },
+  { id:6, title:"Galactic (Wi-Fi)", type:3, themeId:819158638, crc:0xdab95e74, url:"https://public-aiot-ore-qa.s3.dualstack.us-west-2.amazonaws.com/anker-power/public/banner/2025/03/26/iot-admin/z0pv3dszhjkAYSfc/%E6%98%9F%E4%BA%91.jpg" },
+  { id:7, title:"Meteorite (Wi-Fi)", type:3, themeId:95294588, crc:0x02c1f806, url:"https://public-aiot-ore-qa.s3.dualstack.us-west-2.amazonaws.com/anker-power/public/banner/2025/03/26/iot-admin/xNe6kVzxj3C1aRKh/%E6%B5%81%E6%98%9F%E9%9B%A8.jpg" }
 ];
+const a2345State = {
+  usageMode:1, portPriorityMask:3, clockSwitch:true, holidaySwitch:false, themeType:0, themeId:0, displayTimeoutMode:1, brightness:80, knobReverse:false, clock24h:true,
+  portControls: Array.from({length:5}, () => ({
+    isOn:true, startEnabled:false, startHour:18, startMinute:0, startWeekdays:0x7f,
+    endEnabled:false, endHour:2, endMinute:0, endWeekdays:0x7f,
+    timerEnabled:false, timerSeconds:0, timerRemainingSeconds:0
+  }))
+};
+let a2345LastCmdAt = 0;
+let a2345SelectedPort = 0;
+let a2345EditOnWeekdays = 0x7f;
+let a2345EditOffWeekdays = 0x7f;
+const A2345_PORT_SHORT = ["C1", "C2", "C3", "C4", "A"];
+const A2345_PORT_FULL = ["USB-C 1", "USB-C 2", "USB-C 3", "USB-C 4", "USB-A (A1+A2)"];
+const A2345_DAY_LABELS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+
+function fmtA2345Weekdays(mask) {
+  const m = mask & 0x7f;
+  if (m === 0) return "Một lần";
+  if (m === 0x7f) return "Hàng ngày";
+  return A2345_DAY_LABELS.filter((_, i) => (m & (1 << i)) !== 0).join(" ");
+}
+function fmtA2345Countdown(secs) {
+  const s = Math.max(0, secs | 0);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h > 0 ? `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(r).padStart(2,"0")}` : `${String(m).padStart(2,"0")}:${String(r).padStart(2,"0")}`;
+}
+function renderA2345WeekdayChips() {
+  const mk = (id, mask, isStart) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = A2345_DAY_LABELS.map((lbl, idx) => {
+      const bit = 1 << idx;
+      const on = (mask & bit) !== 0;
+      return `<button type="button" class="btn ${on ? "primary" : ""}" style="padding:4px 10px;font-size:12px" onclick="toggleA2345SchedDay(${isStart ? 1 : 0}, ${bit})">${lbl}</button>`;
+    }).join("");
+  };
+  mk("a2345OnDays", a2345EditOnWeekdays, true);
+  mk("a2345OffDays", a2345EditOffWeekdays, false);
+}
+function toggleA2345SchedDay(isStart, bit) {
+  if (isStart) a2345EditOnWeekdays ^= bit;
+  else a2345EditOffWeekdays ^= bit;
+  renderA2345WeekdayChips();
+}
+function selectA2345ControlPort(idx) {
+  a2345SelectedPort = Math.max(0, Math.min(4, idx));
+  const pc = a2345State.portControls[a2345SelectedPort] || {};
+  const onEn = document.getElementById("a2345OnEn"); if (onEn) onEn.checked = !!pc.startEnabled;
+  const onT = document.getElementById("a2345OnTime"); if (onT) onT.value = `${String(pc.startHour ?? 18).padStart(2,"0")}:${String(pc.startMinute ?? 0).padStart(2,"0")}`;
+  a2345EditOnWeekdays = (pc.startWeekdays ?? 0x7f) & 0x7f;
+  const offEn = document.getElementById("a2345OffEn"); if (offEn) offEn.checked = !!pc.endEnabled;
+  const offT = document.getElementById("a2345OffTime"); if (offT) offT.value = `${String(pc.endHour ?? 2).padStart(2,"0")}:${String(pc.endMinute ?? 0).padStart(2,"0")}`;
+  a2345EditOffWeekdays = (pc.endWeekdays ?? 0x7f) & 0x7f;
+  document.getElementById("a2345TimerPanel")?.classList.add("hidden");
+  renderA2345WeekdayChips();
+  syncA2345ControlsUI();
+}
+function toggleA2345TimerPanel() {
+  document.getElementById("a2345TimerPanel")?.classList.toggle("hidden");
+}
+async function toggleA2345SelectedPortPower() {
+  const idx = a2345SelectedPort;
+  const pc = a2345State.portControls[idx];
+  const nextOn = !(pc ? pc.isOn : true);
+  if (!nextOn) {
+    if (!window.confirm(`Bạn có chắc muốn tắt nguồn đầu ra trên cổng ${A2345_PORT_FULL[idx]} không?`)) return;
+  }
+  if (pc) pc.isOn = nextOn;
+  a2345LastCmdAt = Date.now();
+  syncA2345ControlsUI();
+  await sendPortSwitch(idx, nextOn);
+}
+async function setA2345PortTimer(idx, minutes) {
+  const p = Math.max(0, Math.min(4, idx));
+  const mins = Math.max(0, Math.min(1439, minutes | 0));
+  const enabled = mins > 0 ? 1 : 0;
+  const secs = mins * 60;
+  const pc = a2345State.portControls[p];
+  if (pc) { pc.timerEnabled = !!enabled; pc.timerSeconds = secs; pc.timerRemainingSeconds = secs; }
+  a2345LastCmdAt = Date.now();
+  document.getElementById("a2345TimerPanel")?.classList.add("hidden");
+  syncA2345ControlsUI();
+  try {
+    await askEnc(0x0f, 0x0209, [
+      [0xa1, unhex("21")],
+      [0xa2, new Uint8Array([1, p])],
+      [0xa3, cat([4, enabled], le(secs >>> 0, 4))],
+      [0xfe, nowBytes()]
+    ]);
+    showCtrl(enabled ? `Đã hẹn giờ tắt cổng ${A2345_PORT_SHORT[p]} sau ${mins} phút (0x0209).` : `Đã tắt hẹn giờ đếm ngược cho cổng ${A2345_PORT_SHORT[p]} (0x0209).`);
+  } catch (e) { showCtrl("Lỗi Hẹn giờ tắt A2345: " + e.message); }
+}
+function applyA2345CustomTimer() {
+  const h = +(document.getElementById("a2345TimerCustomH")?.value || 0);
+  const m = +(document.getElementById("a2345TimerCustomM")?.value || 0);
+  const total = Math.max(1, h * 60 + m);
+  setA2345PortTimer(a2345SelectedPort, total);
+}
+
+const a2345PortCfg = [
+  { name:"C1", max:140, w:100, proto:true, mask:0x3f },
+  { name:"C2", max:100, w:65, proto:true, mask:0x3f },
+  { name:"C3", max:100, w:45, proto:true, mask:0x3f },
+  { name:"C4", max:100, w:20, proto:true, mask:0x3f },
+  { name:"A1+A2", max:24, w:20, proto:false, mask:0 }
+];
+function syncA2345ControlsUI() {
+  document.querySelectorAll(".a2345-mode-btn").forEach(b => {
+    const active = (+b.dataset.mode === a2345State.usageMode);
+    b.classList.toggle("primary", active);
+  });
+  document.getElementById("a2345PrioRow")?.classList.toggle("hidden", a2345State.usageMode !== 2);
+  document.querySelectorAll(".a2345-prio-btn").forEach(b => {
+    const bit = +b.dataset.bit;
+    b.classList.toggle("primary", (a2345State.portPriorityMask & bit) !== 0);
+  });
+  const clkEn = document.getElementById("a2345ClkEn"); if (clkEn) clkEn.checked = !!a2345State.clockSwitch;
+  const holEn = document.getElementById("a2345HolEn"); if (holEn) holEn.checked = !!a2345State.holidaySwitch;
+  document.querySelectorAll(".a2345-to-btn").forEach(b => b.classList.toggle("primary", +b.dataset.to === a2345State.displayTimeoutMode));
+  document.getElementById("a2345Fmt24Btn")?.classList.toggle("primary", !!a2345State.clock24h);
+  document.getElementById("a2345Fmt12Btn")?.classList.toggle("primary", !a2345State.clock24h);
+  document.getElementById("a2345KnobFwdBtn")?.classList.toggle("primary", !a2345State.knobReverse);
+  document.getElementById("a2345KnobRevBtn")?.classList.toggle("primary", !!a2345State.knobReverse);
+  // Sync per-port Switch + Shutdown Timer + Schedule summary
+  document.querySelectorAll(".a2345-port-tab").forEach(b => {
+    const idx = +b.dataset.port;
+    const item = a2345State.portControls[idx] || { isOn: true };
+    b.classList.toggle("primary", idx === a2345SelectedPort);
+    const dot = item.isOn ? "🟢" : "⚪";
+    const tmr = (item.timerEnabled && (item.timerRemainingSeconds || item.timerSeconds) > 0)
+      ? ` · ⏱${fmtA2345Countdown(item.timerRemainingSeconds || item.timerSeconds)}` : "";
+    b.textContent = `${dot} ${A2345_PORT_SHORT[idx]}${tmr}`;
+  });
+  const pc = a2345State.portControls[a2345SelectedPort] || { isOn: true };
+  const pTitle = document.getElementById("a2345PortTitle");
+  if (pTitle) pTitle.textContent = `Cài đặt cổng · ${A2345_PORT_FULL[a2345SelectedPort]}`;
+  const pSub = document.getElementById("a2345PortSub");
+  if (pSub) pSub.textContent = (pc.timerEnabled && (pc.timerRemainingSeconds || pc.timerSeconds) > 0)
+    ? `Hẹn giờ tắt đang chạy · còn ${fmtA2345Countdown(pc.timerRemainingSeconds || pc.timerSeconds)} (0x0209)`
+    : (pc.isOn ? "Đầu ra đang cấp điện bình thường (0x0207)" : "Đầu ra đang TẮT — bấm nút nguồn để bật lại (0x0207)");
+  const pBtn = document.getElementById("a2345PowerBtn");
+  if (pBtn) {
+    pBtn.textContent = pc.isOn ? "⏻ Đang BẬT" : "⏻ Đang TẮT";
+    pBtn.classList.toggle("primary", !!pc.isOn);
+  }
+  const tBtn = document.getElementById("a2345TimerBtn");
+  if (tBtn) {
+    const rem = pc.timerRemainingSeconds || pc.timerSeconds || 0;
+    tBtn.textContent = (pc.timerEnabled && rem > 0) ? `⏱ ${fmtA2345Countdown(rem)}` : "⏱ Hẹn giờ tắt";
+    tBtn.classList.toggle("primary", !!(pc.timerEnabled && rem > 0));
+  }
+  const sumEl = document.getElementById("a2345SchedSummary");
+  if (sumEl) {
+    const stText = pc.startEnabled ? `${fmtA2345Weekdays(pc.startWeekdays ?? 0x7f)} · ${String(pc.startHour ?? 18).padStart(2,"0")}:${String(pc.startMinute ?? 0).padStart(2,"0")}` : "Đang tắt";
+    const enText = pc.endEnabled ? `${fmtA2345Weekdays(pc.endWeekdays ?? 0x7f)} · ${String(pc.endHour ?? 2).padStart(2,"0")}:${String(pc.endMinute ?? 0).padStart(2,"0")}` : "Đang tắt";
+    sumEl.textContent = `Lịch trình điện (${A2345_PORT_SHORT[a2345SelectedPort]}): Bắt đầu: ${stText} · Kết thúc: ${enText}`;
+  }
+  const rem = a2345State.portRemarks || {};
+  const rLbl1 = document.getElementById("a2345RemarkLbl1");
+  const rInp1 = document.getElementById("a2345RemarkInp1");
+  const rRow2 = document.getElementById("a2345RemarkRow2");
+  const rInp2 = document.getElementById("a2345RemarkInp2");
+  if (a2345SelectedPort < 4) {
+    const k = "C" + (a2345SelectedPort + 1);
+    if (rLbl1) rLbl1.textContent = k;
+    if (rInp1 && document.activeElement !== rInp1) rInp1.value = rem[k] || "";
+    rRow2?.classList.add("hidden");
+  } else {
+    if (rLbl1) rLbl1.textContent = "A1";
+    if (rInp1 && document.activeElement !== rInp1) rInp1.value = rem["A1"] || "";
+    rRow2?.classList.remove("hidden");
+    if (rInp2 && document.activeElement !== rInp2) rInp2.value = rem["A2"] || "";
+  }
+  renderA2345WeekdayChips();
+}
+async function loadA2345PortRemarks() {
+  const curSlot = activeWebSessionIdx >= 0 ? webSessions[activeWebSessionIdx] : null;
+  if (!curSlot || !curSlot.isCloudSession) return showCtrl("Cần kết nối A2345 qua Anker Cloud MQTT để đọc Ghi chú cổng.");
+  try {
+    const res = await fetch(`${getCloudBackendBase()}/api/cloud/a2345/port_remarks`, {
+      method: "POST", headers: cloudApiHeaders(), body: JSON.stringify({ sn: curSlot.cloudSn })
+    });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || "Failed");
+    a2345State.portRemarks = j.remarks || {};
+    syncA2345ControlsUI();
+    showCtrl("Đã tải Ghi chú cổng A2345 từ Anker Cloud.");
+  } catch (e) { showCtrl("Lỗi tải Ghi chú cổng: " + e.message); }
+}
+async function saveA2345PortRemark(rowIdx) {
+  const curSlot = activeWebSessionIdx >= 0 ? webSessions[activeWebSessionIdx] : null;
+  if (!curSlot || !curSlot.isCloudSession) return showCtrl("Cần kết nối A2345 qua Anker Cloud MQTT để lưu Ghi chú cổng.");
+  const portName = a2345SelectedPort < 4 ? ("C" + (a2345SelectedPort + 1)) : (rowIdx === 2 ? "A2" : "A1");
+  const remark = (document.getElementById(rowIdx === 2 ? "a2345RemarkInp2" : "a2345RemarkInp1")?.value || "").trim();
+  try {
+    const res = await fetch(`${getCloudBackendBase()}/api/cloud/a2345/set_port_remark`, {
+      method: "POST", headers: cloudApiHeaders(), body: JSON.stringify({ sn: curSlot.cloudSn, port_name: portName, remark })
+    });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || "Failed");
+    a2345State.portRemarks = a2345State.portRemarks || {};
+    a2345State.portRemarks[portName] = remark;
+    syncA2345ControlsUI();
+    showCtrl(`Đã lưu ghi chú cổng ${portName}: "${remark || "Trống"}" (Anker Cloud).`);
+  } catch (e) { showCtrl("Lỗi lưu Ghi chú cổng: " + e.message); }
+}
 function switchA2345Sub(key, btnEl) {
   ["mode","custom","clock","schedule","wifi"].forEach(k => document.getElementById("a2345-sub-"+k)?.classList.toggle("hidden", k !== key));
   if (btnEl) {
     document.querySelectorAll(".a2345-subbtn").forEach(b => b.classList.remove("primary"));
     btnEl.classList.add("primary");
   }
+  syncA2345ControlsUI();
 }
-async function setA2345Mode(idx, label) {
+async function setA2345Mode(wireMode, label) {
   try {
-    await sendEnc(0x0f, 0x0206, [[0xa1, unhex("21")], [0xa2, new Uint8Array([1, idx])], [0xfe, nowBytes()]]);
+    const m = Math.max(1, Math.min(5, wireMode));
+    if (m === 5) { await applyA2345CustomMode(); return; }
+    a2345State.usageMode = m; a2345LastCmdAt = Date.now(); syncA2345ControlsUI();
+    await askEnc(0x0f, 0x0206, [[0xa1, unhex("21")], [0xa2, new Uint8Array([1, m])], [0xfe, nowBytes()]]);
     const isCloud = activeWebSessionIdx >= 0 && webSessions[activeWebSessionIdx]?.isCloudSession;
-    showCtrl(`Đã gửi lệnh A2345 Charging Mode: ${label}${isCloud ? " (qua Cloud MQTT)" : ""}`);
+    showCtrl(`Đã chuyển A2345 Charging Mode sang: ${label} (0x0206 mode=${m})${isCloud ? " qua Cloud MQTT" : ""}`);
   } catch (e) {
     showCtrl(`Lỗi gửi lệnh A2345 Mode: ${e.message}`);
   }
 }
+async function toggleA2345Prio(bit) {
+  let mask = a2345State.portPriorityMask;
+  if (mask & bit) mask &= ~bit;
+  else {
+    const cnt = [1,2,4,8].filter(b => mask & b).length;
+    if (cnt >= 2) return showCtrl("Chỉ được chọn tối đa 2 cổng ưu tiên — tắt bớt 1 cổng trước.");
+    mask |= bit;
+  }
+  a2345State.portPriorityMask = mask; a2345LastCmdAt = Date.now(); syncA2345ControlsUI();
+  try {
+    await askEnc(0x0f, 0x020c, [[0xa1, unhex("21")], [0xa2, new Uint8Array([1, mask & 0x0f])], [0xfe, nowBytes()]]);
+    const names = [[1,"C1"],[2,"C2"],[4,"C3"],[8,"C4"]].filter(([b])=>mask&b).map(([,n])=>n);
+    showCtrl(`Đã đặt cổng ưu tiên A2345 (0x020C): ${names.join(", ") || "Không chọn"}`);
+  } catch (e) { showCtrl("Lỗi gửi Port Priority: " + e.message); }
+}
+async function sendA2345DisplayTheme(clockOn, holidayOn, themeType, themeId=0, themeHash=0, url="") {
+  const flags = (clockOn ? 0x80 : 0) | (holidayOn ? 0x40 : 0) | (themeType & 0x07);
+  const urlTag = themeType === 5 ? 0xa7 : 0xa6;
+  a2345State.clockSwitch = !!clockOn; a2345State.holidaySwitch = !!holidayOn; a2345State.themeType = themeType & 7; a2345State.themeId = themeId;
+  a2345LastCmdAt = Date.now(); syncA2345ControlsUI();
+  await askEnc(0x0f, 0x0205, [
+    [0xa1, unhex("21")],
+    [0xa2, new Uint8Array([1, flags])],
+    [0xa3, cat([3], le(themeId >>> 0, 4))],
+    [0xa4, cat([3], le(themeHash >>> 0, 4))],
+    [0xa5, cat([3], new Uint8Array([0xff,0xff,0xff,0xff]))],
+    [urlTag, cat([4], ascii(url))],
+    [0xfe, nowBytes()]
+  ], 5000);
+}
+async function setA2345ClockSwitch(on) {
+  try {
+    const stockMatch = a2345State.themeType === 3
+      ? A2345_THEME_PRESETS.find(p => p.type === 3 && p.themeId === a2345State.themeId)
+      : null;
+    const tType = stockMatch ? stockMatch.type : (a2345State.themeType <= 2 ? a2345State.themeType : 0);
+    await sendA2345DisplayTheme(
+      on,
+      a2345State.holidaySwitch,
+      tType,
+      stockMatch ? stockMatch.themeId : 0,
+      stockMatch ? stockMatch.crc : 0,
+      stockMatch ? stockMatch.url : ""
+    );
+    showCtrl(`Đã ${on ? "BẬT" : "TẮT"} màn hình chờ đồng hồ A2345 (0x0205).`);
+  } catch (e) { showCtrl("Lỗi bật/tắt Clock Display: " + e.message); }
+}
+async function setA2345HolidaySwitch(on) {
+  a2345State.holidaySwitch = !!on; a2345LastCmdAt = Date.now(); syncA2345ControlsUI();
+  try {
+    await askEnc(0x0f, 0x020f, [[0xa1, unhex("21")], [0xa2, new Uint8Array([1, on ? 1 : 0])], [0xfe, nowBytes()]]);
+    showCtrl(`Đã ${on ? "BẬT" : "TẮT"} Holiday Update A2345 (0x020F).`);
+  } catch (e) { showCtrl("Lỗi Holiday Update: " + e.message); }
+}
+async function applyA2345ThemePreset(idx) {
+  const preset = A2345_THEME_PRESETS[idx] || A2345_THEME_PRESETS[0];
+  try {
+    await sendA2345DisplayTheme(true, a2345State.holidaySwitch, preset.type, preset.themeId, preset.crc, preset.url);
+    const msg = `Đã áp dụng màn hình chờ A2345: ${preset.title} (0x0205).`;
+    showCtrl(msg);
+    const u = document.getElementById("uploadMsg"); if (u) u.textContent = msg;
+  } catch (e) {
+    const msg = `Lỗi đổi màn hình chờ A2345 (0x0205): ${e.message}`;
+    showCtrl(msg);
+    const u = document.getElementById("uploadMsg"); if (u) u.textContent = msg;
+  }
+}
+async function applyA2345CustomUrl() {
+  const url = (document.getElementById("a2345CustomUrlInput")?.value || "").trim();
+  if (!/^https?:\/\//i.test(url)) return showCtrl("Link ảnh A2345 phải bắt đầu bằng https:// (JPG 264×110).");
+  try {
+    const crc = crc32(ascii(url));
+    const id = 30000 + (crc % 60000);
+    await sendA2345DisplayTheme(true, false, 5, id, crc, url);
+    showCtrl("Đã gửi lệnh nạp ảnh Wi-Fi tùy chỉnh lên A2345 (0x0205 · Custom URL).");
+  } catch (e) { showCtrl("Lỗi nạp ảnh Wi-Fi A2345: " + e.message); }
+}
+async function sendA2345Timeout(mode) {
+  const m = Math.max(0, Math.min(4, mode));
+  const labels = ["Luôn bật (Never)", "30s", "1 phút", "5 phút", "30 phút"];
+  a2345State.displayTimeoutMode = m; a2345LastCmdAt = Date.now(); syncA2345ControlsUI();
+  try {
+    await askEnc(0x0f, 0x0203, [[0xa1, unhex("21")], [0xa2, new Uint8Array([1, m])], [0xfe, nowBytes()]]);
+    showCtrl(`Đã đặt Screen Timeout A2345: ${labels[m]} (0x0203=${m}).`);
+  } catch (e) { showCtrl("Lỗi Screen Timeout A2345: " + e.message); }
+}
+function parseHHMMWeb(str, fh, fm) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((str || "").trim());
+  return m ? [Math.max(0, Math.min(23, +m[1])), Math.max(0, Math.min(59, +m[2]))] : [fh, fm];
+}
+function repeatMaskWeb(v) { return v === "Weekdays" ? 0x1f : v === "Weekends" ? 0x60 : v === "Never" ? 0 : 0x7f; }
+async function saveA2345ClockSchedule() {
+  const [sh, sm] = parseHHMMWeb(document.getElementById("a2345ClkStart")?.value, 8, 0);
+  const [eh, em] = parseHHMMWeb(document.getElementById("a2345ClkEnd")?.value, 23, 0);
+  const wd = repeatMaskWeb(document.getElementById("a2345ClkRepeat")?.value);
+  try {
+    await askEnc(0x0f, 0x0213, [[0xa1, unhex("21")], [0xa2, new Uint8Array([4, sh, sm, eh, em, wd])], [0xfe, nowBytes()]]);
+    showCtrl(`Đã lưu khung giờ đồng hồ A2345: ${String(sh).padStart(2,"0")}:${String(sm).padStart(2,"0")}–${String(eh).padStart(2,"0")}:${String(em).padStart(2,"0")} (0x0213).`);
+  } catch (e) { showCtrl("Lỗi lưu khung giờ: " + e.message); }
+}
+async function saveA2345PowerSchedule() {
+  const port = a2345SelectedPort;
+  const onEn = document.getElementById("a2345OnEn")?.checked ? 1 : 0;
+  const offEn = document.getElementById("a2345OffEn")?.checked ? 1 : 0;
+  const [sh, sm] = parseHHMMWeb(document.getElementById("a2345OnTime")?.value, 18, 0);
+  const [eh, em] = parseHHMMWeb(document.getElementById("a2345OffTime")?.value, 2, 0);
+  const onWd = a2345EditOnWeekdays & 0x7f;
+  const offWd = a2345EditOffWeekdays & 0x7f;
+  const pc = a2345State.portControls[port];
+  if (pc) {
+    pc.startEnabled = !!onEn; pc.startHour = sh; pc.startMinute = sm; pc.startWeekdays = onWd;
+    pc.endEnabled = !!offEn; pc.endHour = eh; pc.endMinute = em; pc.endWeekdays = offWd;
+  }
+  a2345LastCmdAt = Date.now();
+  syncA2345ControlsUI();
+  try {
+    await askEnc(0x0f, 0x0208, [[0xa1, unhex("21")], [0xa2, new Uint8Array([1, port])], [0xa3, new Uint8Array([1, 1])], [0xa4, new Uint8Array([3, onEn, sh, sm, onWd])], [0xfe, nowBytes()]]);
+    await askEnc(0x0f, 0x0208, [[0xa1, unhex("21")], [0xa2, new Uint8Array([1, port])], [0xa3, new Uint8Array([1, 0])], [0xa4, new Uint8Array([3, offEn, eh, em, offWd])], [0xfe, nowBytes()]]);
+    showCtrl(`Đã lưu Lịch trình điện cho ${A2345_PORT_FULL[port]} (0x0208).`);
+  } catch (e) { showCtrl("Lỗi Power Schedule: " + e.message); }
+}
+async function setA2345Knob(reverse) {
+  a2345State.knobReverse = !!reverse; a2345LastCmdAt = Date.now(); syncA2345ControlsUI();
+  try {
+    await askEnc(0x0f, 0x020e, [[0xa1, unhex("21")], [0xa2, new Uint8Array([1, reverse ? 1 : 0])], [0xfe, nowBytes()]]);
+    showCtrl(`Đã đặt chiều xoay núm A2345: ${reverse ? "Reverse (Ngược)" : "Forward (Thuận)"} (0x020E).`);
+  } catch (e) { showCtrl("Lỗi Knob Orientation: " + e.message); }
+}
 function renderA2345CustomPorts() {
   const box = document.getElementById("a2345CustomPortsBox");
   if (!box) return;
-  const protos = ["UFCS","SCP","PD12V","5-11VPPS","5-16VPPS","100WMax PPS"];
+  const protos = [[1,"SCP"],[2,"UFCS"],[4,"PD12V"],[8,"5-11VPPS"],[16,"5-16VPPS"],[32,"100WMax PPS"]];
   box.innerHTML = a2345PortCfg.map((p,i) => `
     <div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--subcard);color:var(--text)">
       <div class="row" style="justify-content:space-between"><strong>${p.name}</strong><strong id="a2345PW${i}" style="color:#00a9e0;font-family:monospace">${p.w}W</strong></div>
@@ -3699,7 +4173,7 @@ function renderA2345CustomPorts() {
         <input type="range" min="0" max="${p.max}" value="${p.w}" style="flex:1" oninput="a2345PortCfg[${i}].w=+this.value;document.getElementById('a2345PW${i}').textContent=this.value+'W';updateA2345TotalW()">
         <span style="font-size:11px;color:var(--muted)">${p.max}W</span>
       </div>
-      ${p.proto ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--muted)">Charging Protocol</summary><div class="row" style="margin-top:6px;gap:12px">${protos.map(pr=>`<label class="row" style="font-size:11.5px"><input type="checkbox" checked> ${pr}</label>`).join("")}</div></details>` : ""}
+      ${p.proto ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--muted)">Charging Protocol</summary><div class="row" style="margin-top:6px;gap:12px">${protos.map(([bit,pr])=>`<label class="row" style="font-size:11.5px"><input type="checkbox" ${(p.mask & bit) ? "checked" : ""} onchange="if(this.checked)a2345PortCfg[${i}].mask|=${bit};else a2345PortCfg[${i}].mask&=${255-bit}"> ${pr}</label>`).join("")}</div></details>` : ""}
     </div>`).join("");
   updateA2345TotalW();
 }
@@ -3712,16 +4186,21 @@ async function applyA2345CustomMode() {
   const w1 = Math.max(0, Math.min(140, a2345PortCfg[0]?.w || 0));
   const w2 = Math.max(0, Math.min(100, a2345PortCfg[1]?.w || 0));
   const w3 = Math.max(0, Math.min(100, a2345PortCfg[2]?.w || 0));
+  const w4 = Math.max(0, Math.min(100, a2345PortCfg[3]?.w || 0));
+  const wa = Math.max(0, Math.min(24, a2345PortCfg[4]?.w || 0));
+  const autoExit = document.getElementById("a2345CustomAutoExit")?.checked ? 1 : 0;
+  const p = [0,1,2,3].map(i => (a2345PortCfg[i]?.mask ?? 0x3f) & 0xff);
   try {
-    await sendEnc(0x0f, 0x0206, [
+    a2345State.usageMode = 5; a2345LastCmdAt = Date.now(); syncA2345ControlsUI();
+    await askEnc(0x0f, 0x0206, [
       [0xa1, unhex("21")],
-      [0xa2, new Uint8Array([1, 4])],
-      [0xa3, new Uint8Array([4, 1, 0, w1, w2, w3])],
-      [0xa4, new Uint8Array([4, 0xff, 0, 0, 0xff, 0, 0, 0xff, 0, 0])],
+      [0xa2, new Uint8Array([1, 5])],
+      [0xa3, new Uint8Array([4, 1, autoExit, w1, w2, w3, w4, wa])],
+      [0xa4, new Uint8Array([4, p[0], 0, 0, p[1], 0, 0, p[2], 0, 0, p[3], 0, 0])],
       [0xfe, nowBytes()]
     ]);
     const isCloud = activeWebSessionIdx >= 0 && webSessions[activeWebSessionIdx]?.isCloudSession;
-    showCtrl(`Đã áp dụng Custom Mode A2345${isCloud ? " qua Cloud MQTT" : ""}: ${a2345PortCfg.map(p=>`${p.name}=${p.w}W`).join(", ")}`);
+    showCtrl(`Đã áp dụng Custom Mode A2345 (0x0206 mode=5)${isCloud ? " qua Cloud MQTT" : ""}: ${a2345PortCfg.map(x=>`${x.name}=${x.w}W`).join(", ")}`);
   } catch (e) {
     showCtrl(`Lỗi áp dụng Custom Mode A2345: ${e.message}`);
   }
@@ -3928,6 +4407,10 @@ function upsertWebCloudSession(dev, focusNow = false) {
   targetState.curW = targetState.outW;
   targetState.peakW = Math.max(targetState.peakW, targetState.curW);
   if (dev.batteryPercent != null) targetState.bat = dev.batteryPercent;
+  if (dev.a2345State && typeof dev.a2345State === "object" && (Date.now() - a2345LastCmdAt > 1500)) {
+    Object.assign(a2345State, dev.a2345State);
+    if (idx === activeWebSessionIdx && typeof syncA2345ControlsUI === "function") syncA2345ControlsUI();
+  }
   targetState.samples++;
   const maxV = targetState.ports.reduce((m, p) => Math.max(m, p.active ? p.v : 0), 0);
   const totA = targetState.ports.reduce((s, p) => s + (p.active ? p.a : 0), 0);

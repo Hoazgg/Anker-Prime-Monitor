@@ -159,20 +159,47 @@ def decode_anker_payload(topic, raw_bytes):
     else:
         bin_data = raw_bytes
 
-    # Parse FF 09 binary TLV frame (e.g., A2345 0x0405 / 0x0401 realtime port telemetry)
-    if bin_data and len(bin_data) > 12 and bin_data[0] == 0xFF and bin_data[1] == 0x09:
+    # Parse FF 09 binary TLV frame (including 11-byte /res ACK frames: FF 09 0B 00 03 01 0F <cmd> <status> <xor>)
+    if bin_data and len(bin_data) >= 11 and bin_data[0] == 0xFF and bin_data[1] == 0x09:
         cmd_id = struct.unpack_from(">H", bin_data, 7)[0]
         result["cmd"] = f"0x{cmd_id:04X}"
         tlvs = {}
-        i = 9
+        # Optional response status byte at index 9 if it is not a TLV tag (>= 0xA0)
+        i = 10 if (len(bin_data) > 10 and bin_data[9] < 0xA0) else 9
         end = len(bin_data) - 1
         while i + 2 <= end:
             t = bin_data[i]
+            # Detect 2-byte LE length for long str(0x00)/bin(0x04) fields (e.g. theme URLs in 0x0A02)
             l = bin_data[i + 1]
-            if i + 2 + l > end:
+            len_bytes = 1
+            if i + 4 <= end:
+                l2 = struct.unpack_from("<H", bin_data, i + 1)[0]
+                if bin_data[i + 3] in (0x00, 0x04) and 255 < l2 <= (end - (i + 3)):
+                    l = l2
+                    len_bytes = 2
+            if i + 1 + len_bytes + l > end:
                 break
-            tlvs[t] = bin_data[i + 2 : i + 2 + l]
-            i += 2 + l
+            tlvs[t] = bin_data[i + 1 + len_bytes : i + 1 + len_bytes + l]
+            i += 1 + len_bytes + l
+
+        def _tlv_ui(tag):
+            v = tlvs.get(tag)
+            if not v:
+                return None
+            return v[1] if (len(v) == 2 and v[0] == 0x01) else v[-1]
+
+        def _tlv_bin(tag):
+            v = tlvs.get(tag)
+            if not v:
+                return None
+            return v[1:] if (len(v) >= 2 and v[0] == 0x04) else v
+
+        def _tlv_u32(tag):
+            v = tlvs.get(tag)
+            if not v:
+                return None
+            raw = v[1:] if (len(v) >= 5 and v[0] in (0x03, 0x04, 0x05)) else v
+            return int(struct.unpack_from("<I", raw, 0)[0]) if len(raw) >= 4 else None
 
         # Model-specific exact MQTT TLV decoding:
         # 1) A1903 (150W Charging Base): 0x0303 uses 0xA2..0xA4 (C1, C2, A1) with 0.1x scale; 0x0309/0x0a00 has 0xA1 = docked battery SOC %
@@ -254,7 +281,120 @@ def decode_anker_payload(topic, raw_bytes):
             if parsed_ports:
                 result["ports"] = parsed_ports
                 result["totalW"] = round(tot_w, 1)
-        if 0xB0 in tlvs and len(tlvs[0xB0]) >= 2 and result["totalW"] is None:
+
+            # Decode A2345 full device settings from 0x0A00 / 0x0A02 / 0x030F / 0x0311
+            if pn == "A2345":
+                a2345 = {}
+                if cmd_id == 0x0A00:
+                    um = _tlv_ui(0xB1)
+                    if um is not None and 1 <= um <= 5:
+                        a2345["usageMode"] = int(um)
+                    tm = _tlv_ui(0xB0)
+                    if tm is not None and 0 <= tm <= 4:
+                        a2345["displayTimeoutMode"] = int(tm)
+                    br = _tlv_ui(0xB3)
+                    if br is not None and 10 <= br <= 100:
+                        a2345["brightness"] = int(br)
+                    km = _tlv_ui(0xB4)
+                    if km is not None and km in (0, 1):
+                        a2345["knobReverse"] = bool(km == 1)
+                    cm = _tlv_ui(0xB5)
+                    if cm is not None and cm in (0, 1):
+                        a2345["clock24h"] = bool(cm == 1)
+                    af = _tlv_bin(0xAF)
+                    if af and len(af) >= 1:
+                        flags = af[0]
+                        a2345["clockSwitch"] = bool(flags & 0x80)
+                        a2345["holidaySwitch"] = bool(flags & 0x40)
+                        a2345["themeType"] = int(flags & 0x07)
+                        if len(af) >= 5:
+                            a2345["themeId"] = int(struct.unpack_from("<I", af, 1)[0])
+                    b8 = _tlv_bin(0xB8)
+                    if b8 and len(b8) >= 7:
+                        a2345["customProfileNumber"] = int(b8[0])
+                        a2345["customAutoExit"] = bool(b8[1] != 0)
+                        a2345["customWatts"] = [int(b8[2]), int(b8[3]), int(b8[4]), int(b8[5]), int(b8[6])]
+                    b9 = _tlv_bin(0xB9)
+                    if b9 and len(b9) >= 5:
+                        a2345["clockStartHour"] = int(b9[0])
+                        a2345["clockStartMinute"] = int(b9[1])
+                        a2345["clockEndHour"] = int(b9[2])
+                        a2345["clockEndMinute"] = int(b9[3])
+                        a2345["clockWeekdays"] = int(b9[4])
+                    ba = _tlv_bin(0xBA)
+                    if ba and len(ba) >= 10:
+                        a2345["customProtocolMasks"] = [int(ba[0]), int(ba[3]), int(ba[6]), int(ba[9])]
+                    port_switches = []
+                    port_controls = []
+                    prio_mask = 0
+                    for pidx in range(5):
+                        pb = _tlv_bin(0xAA + pidx)
+                        if pb and len(pb) >= 1:
+                            sw_on = bool(pb[0] != 0)
+                            port_switches.append(sw_on)
+                            pc = {"isOn": sw_on}
+                            if len(pb) >= 9:
+                                pc["startEnabled"] = bool(pb[1] != 0)
+                                pc["startHour"] = int(pb[2])
+                                pc["startMinute"] = int(pb[3])
+                                pc["startWeekdays"] = int(pb[4] & 0x7F)
+                                pc["endEnabled"] = bool(pb[5] != 0)
+                                pc["endHour"] = int(pb[6])
+                                pc["endMinute"] = int(pb[7])
+                                pc["endWeekdays"] = int(pb[8] & 0x7F)
+                            if len(pb) >= 18:
+                                pc["timerEnabled"] = bool(pb[9] != 0)
+                                pc["timerSeconds"] = int(struct.unpack_from("<I", pb, 10)[0])
+                                pc["timerRemainingSeconds"] = int(struct.unpack_from("<I", pb, 14)[0])
+                            port_controls.append(pc)
+                            if pidx < 4 and len(pb) >= 19 and pb[18] == 2:
+                                prio_mask |= (1 << pidx)
+                    if len(port_switches) == 5:
+                        a2345["portSwitches"] = port_switches
+                        a2345["portControls"] = port_controls
+                        a2345["portPriorityMask"] = prio_mask
+                elif cmd_id == 0x0302:
+                    pidx = _tlv_ui(0xA2)
+                    sw = _tlv_ui(0xA3)
+                    if pidx is not None and 0 <= pidx < 5 and sw is not None:
+                        a2345["portSwitchEvent"] = {"port": int(pidx), "on": bool(sw != 0)}
+                elif cmd_id == 0x0307:
+                    pidx = _tlv_ui(0xA2)
+                    tb = _tlv_bin(0xA3)
+                    if pidx is not None and 0 <= pidx < 5 and tb and len(tb) >= 9:
+                        a2345["portTimerEvent"] = {
+                            "port": int(pidx),
+                            "enabled": bool(tb[0] != 0),
+                            "seconds": int(struct.unpack_from("<I", tb, 1)[0]),
+                            "remaining": int(struct.unpack_from("<I", tb, 5)[0]),
+                        }
+                elif cmd_id == 0x0A02:
+                    flags = _tlv_ui(0xA2)
+                    if flags is not None:
+                        a2345["clockSwitch"] = bool(flags & 0x80)
+                        a2345["holidaySwitch"] = bool(flags & 0x40)
+                        a2345["themeType"] = int(flags & 0x07)
+                    tid = _tlv_u32(0xA3)
+                    if tid is not None:
+                        a2345["themeId"] = tid
+                    a6v = _tlv_ui(0xA6)
+                    if a6v is not None:
+                        a2345["customClockTimeVisible"] = bool(a6v != 0)
+                elif cmd_id == 0x030F:
+                    pm = _tlv_ui(0xA3)
+                    if pm is not None:
+                        a2345["portPriorityMask"] = int(pm & 0x0F)
+                elif cmd_id == 0x0311:
+                    tid = _tlv_u32(0xA2)
+                    if tid is not None:
+                        a2345["themeId"] = tid
+                    flags = _tlv_ui(0xA4)
+                    if flags is not None:
+                        a2345["themeType"] = int(flags & 0x07)
+                if a2345:
+                    result["a2345State"] = a2345
+
+        if 0xB0 in tlvs and len(tlvs[0xB0]) >= 2 and result["totalW"] is None and pn != "A2345":
             result["totalW"] = struct.unpack_from("<H", tlvs[0xB0], 0)[0] / 10.0
         # Desktop stations (A2345, A91B2, A1903, A25X7) do NOT expose a hardware temp sensor
         # (0xB3 = 01 3C is Screen Timeout 60s, NOT 60°C!). Only parse temp for battery devices.

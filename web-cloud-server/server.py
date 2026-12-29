@@ -312,6 +312,30 @@ class CloudSessionState:
                             dev["batteryPercent"] = float(d["batPct"])
                         if d.get("ports"):
                             dev["ports"] = d["ports"]
+                        if isinstance(d.get("a2345State"), dict) and d["a2345State"]:
+                            cur = dev.get("a2345State") or {}
+                            inc = d["a2345State"]
+                            cur.update({k: v for k, v in inc.items() if k not in ("portSwitchEvent", "portTimerEvent")})
+                            if isinstance(inc.get("portSwitchEvent"), dict):
+                                ev = inc["portSwitchEvent"]
+                                p = ev.get("port")
+                                if isinstance(p, int) and 0 <= p < 5:
+                                    sw = cur.get("portSwitches") or [True] * 5
+                                    sw[p] = bool(ev.get("on"))
+                                    cur["portSwitches"] = sw
+                                    pcs = cur.get("portControls") or [{"isOn": True} for _ in range(5)]
+                                    pcs[p]["isOn"] = bool(ev.get("on"))
+                                    cur["portControls"] = pcs
+                            if isinstance(inc.get("portTimerEvent"), dict):
+                                ev = inc["portTimerEvent"]
+                                p = ev.get("port")
+                                if isinstance(p, int) and 0 <= p < 5:
+                                    pcs = cur.get("portControls") or [{"isOn": True} for _ in range(5)]
+                                    pcs[p]["timerEnabled"] = bool(ev.get("enabled"))
+                                    pcs[p]["timerSeconds"] = int(ev.get("seconds") or 0)
+                                    pcs[p]["timerRemainingSeconds"] = int(ev.get("remaining") or 0)
+                                    cur["portControls"] = pcs
+                            dev["a2345State"] = cur
 
     def trigger_realtime(self, pn: str, sn: str):
         if self.bridge_proc and self.bridge_proc.stdin:
@@ -553,6 +577,43 @@ class Handler(BaseHTTPRequestHandler):
                     int(body.get("group", 0x0F)),
                 )
                 self._json(200, {"ok": True, "sid": sid})
+            elif path == "/api/cloud/a2345/port_remarks":
+                sid, st = get_or_create_session(self._get_sid(body), create=False)
+                if st is None or not st.logged_in:
+                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn."})
+                    return
+                sn = str(body.get("sn", "")).strip()
+                res = st._api_post(st.region, "/mini_power/v1/app/setting/get_port_remarks", {"device_sn": sn}, authed=True)
+                remarks = {}
+                for it in ((res.get("data") or {}).get("port_remarks") or []):
+                    if isinstance(it, dict) and it.get("port_name"):
+                        remarks[str(it["port_name"]).upper()] = str(it.get("remark") or "")
+                self._json(200, {"ok": True, "sid": sid, "remarks": remarks})
+            elif path == "/api/cloud/a2345/set_port_remark":
+                sid, st = get_or_create_session(self._get_sid(body), create=False)
+                if st is None or not st.logged_in:
+                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn."})
+                    return
+                sn = str(body.get("sn", "")).strip()
+                port_name = str(body.get("port_name", "")).strip().upper()
+                remark = str(body.get("remark", "")).strip()[:40]
+                if port_name not in ("C1", "C2", "C3", "C4", "A1", "A2"):
+                    self._json(400, {"ok": False, "error": "port_name must be C1..C4, A1, or A2"})
+                    return
+                res = st._api_post(st.region, "/mini_power/v1/app/setting/set_port_remark", {"device_sn": sn, "port_name": port_name, "remark": remark}, authed=True)
+                if res.get("code") != 0:
+                    self._json(400, {"ok": False, "error": res.get("msg") or f"code={res.get('code')}"})
+                    return
+                self._json(200, {"ok": True, "sid": sid, "port_name": port_name, "remark": remark})
+            elif path == "/api/cloud/a2345/manual_screensavers":
+                sid, st = get_or_create_session(self._get_sid(body), create=False)
+                if st is None or not st.logged_in:
+                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn."})
+                    return
+                sn = str(body.get("sn", "")).strip()
+                res = st._api_post(st.region, "/mini_power/v1/app/style/get_manual_clock_screensavers", {"sn": sn}, authed=True)
+                items = (res.get("data") or {}).get("list") or []
+                self._json(200, {"ok": True, "sid": sid, "list": items})
             elif path == "/api/debug-log":
                 global DEBUG_LOG_SEQ
                 content = str(body.get("content", ""))[:262144]
