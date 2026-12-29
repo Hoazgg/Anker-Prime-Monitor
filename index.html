@@ -2897,7 +2897,7 @@ function updateUI() {
       A2687: [[0,"Màn hình mặc định",ANKER_UI_ASSETS.A2687_base]]
     };
     const items = itemsMap[scrPid] || [[0,"Tối giản",ANKER_UI_ASSETS.clk0],[1,"Tinh vân",ANKER_UI_ASSETS.clk1],[2,"Cơ khí",ANKER_UI_ASSETS.clk2]];
-    clkGrid.innerHTML = items.map(([id,name,src]) => `<button class="clock-card" onclick="selectBuiltinClock(${id})"><img src="${src}" alt="${name}"><span>${name}</span></button>`).join("");
+    clkGrid.innerHTML = items.map(([id,name,src]) => `<button class="clock-card" onclick="selectBuiltinClock(${id}, this.querySelector('img')?.src)"><img src="${src}" alt="${name}"><span>${name}</span></button>`).join("");
   }
 
   document.getElementById("kpiBat").textContent = profile.charger ? `${sessionMah.toFixed(0)} mAh` : `${state.bat.toFixed(1)}%`;
@@ -3369,7 +3369,19 @@ async function setA2687Orientation(dir) {
   await sendEnc(0x0f, 0x020e, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1,dir)],[0xfe,nowBytes()]]);
   document.getElementById("uploadMsg").textContent = `Đã xoay màn hình A2687: ${["Dọc 0°","Ngang 90°","Ngược 180°","Ngang 270°"][dir]}.`;
 }
-async function selectBuiltinClock(styleId=0) {
+function previewClockThumbOnCanvas(thumbSrc) {
+  if (!thumbSrc) return;
+  const im = new Image();
+  im.onload = () => {
+    scrCx.fillStyle = "#000"; scrCx.fillRect(0, 0, 240, 240);
+    const k = Math.min(240 / im.width, 240 / im.height), w = im.width * k, h = im.height * k;
+    scrCx.drawImage(im, (240 - w) / 2, (240 - h) / 2, w, h);
+    updateScrClockOverlay();
+  };
+  im.src = thumbSrc;
+}
+async function selectBuiltinClock(styleId=0, thumbSrc="") {
+  if (thumbSrc) previewClockThumbOnCanvas(thumbSrc);
   if (!connected) { document.getElementById("uploadMsg").textContent = "Hãy kết nối BLE/Cloud với thiết bị trước."; return; }
   if (profile.id === "A1340" || profile.id === "A1336" || transportMode === "cbc2215") {
     await sendEnc(0x11, 0x0504, [[0xa1,unhex("21")],[0xa2,Uint8Array.of(1, styleId === 1 ? 1 : 0)]]);
