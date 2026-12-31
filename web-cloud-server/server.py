@@ -1,33 +1,40 @@
 #!/usr/bin/env python3
 """
-Anker Prime Monitor — Standalone Web + Cloud MQTT Backend Server (Zero pip dependencies)
-- Serves web-app/index.html at "/" so users can open a single HTTPS URL without downloading HTML.
+Anker Prime Monitor — Standalone Web + Cloud MQTT Backend Server
+- Serves github-deploy/index.html at "/" so users can open a single HTTPS URL without downloading HTML.
 - Bridges browser HTTP/JSON <-> Anker Cloud REST (ECDH P-256) <-> AWS IoT MQTT mTLS (port 8883).
 - Enables full 1Hz Live Dashboard + Remote Control for A2345 / A91B2 / A1903 / A25X7 on Web!
 Made by Hoazg · © 2026
 """
 import base64
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 import hashlib
 import json
 import os
 import secrets
+import select
 import subprocess
 import sys
-import tempfile
+import math
+import re
+import urllib.parse
 import threading
 import time
 import urllib.request
 import urllib.error
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from socketserver import ThreadingMixIn
+from cryptography.hazmat.primitives import padding, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 
 WEB_HTML_CANDIDATES = [
+    os.path.join(PROJECT_ROOT, "github-deploy", "index.html"),
     os.path.join(BASE_DIR, "index.html"),
-    os.path.join(PROJECT_ROOT, "web-app", "AnkerPrimeMonitor-Web.html"),
-    os.path.join(PROJECT_ROOT, "web-app", "index.html"),
 ]
 BRIDGE_CANDIDATES = [
     os.path.join(BASE_DIR, "anker_mqtt_bridge.py"),
@@ -53,56 +60,35 @@ def find_first(paths):
     return None
 
 
-def encrypt_password_ecdh_openssl(password: str):
-    """ECDH P-256 + AES-256-CBC password encryption using system OpenSSL (zero pip deps)."""
-    # SubjectPublicKeyInfo DER header for uncompressed 65-byte P-256 public key
-    spki_prefix = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")
-    srv_der = spki_prefix + bytes.fromhex(SERVER_PUB_KEY_HEX)
+HTML_PATH = find_first(WEB_HTML_CANDIDATES)
+HTML_BYTES = None
+if HTML_PATH:
+    with open(HTML_PATH, "rb") as html:
+        HTML_BYTES = html.read()
 
-    with tempfile.TemporaryDirectory(prefix="anker_ecdh_") as td:
-        priv_pem = os.path.join(td, "priv.pem")
-        pub_der = os.path.join(td, "pub.der")
-        srv_pub_der = os.path.join(td, "srv.der")
-        secret_bin = os.path.join(td, "secret.bin")
 
-        with open(srv_pub_der, "wb") as f:
-            f.write(srv_der)
-
-        subprocess.run(
-            ["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", priv_pem],
-            check=True, capture_output=True
-        )
-        subprocess.run(
-            ["openssl", "pkey", "-in", priv_pem, "-pubout", "-outform", "DER", "-out", pub_der],
-            check=True, capture_output=True
-        )
-        subprocess.run(
-            ["openssl", "pkeyutl", "-derive", "-inkey", priv_pem, "-peerkey", srv_pub_der, "-peerform", "DER", "-out", secret_bin],
-            check=True, capture_output=True
-        )
-
-        pub_bytes = open(pub_der, "rb").read()
-        raw_pub = pub_bytes[-65:]
-        assert len(raw_pub) == 65 and raw_pub[0] == 0x04, "Invalid P-256 public key"
-        pub_hex = raw_pub.hex()
-
-        secret = open(secret_bin, "rb").read()
-        assert len(secret) == 32, f"Expected 32B ECDH secret, got {len(secret)}B"
-
-        enc = subprocess.run(
-            ["openssl", "enc", "-aes-256-cbc", "-K", secret.hex(), "-iv", secret[:16].hex()],
-            input=password.encode("utf-8"),
-            check=True,
-            capture_output=True,
-        )
-        return pub_hex, base64.b64encode(enc.stdout).decode("ascii")
+def encrypt_password_ecdh(password: str):
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    peer = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), bytes.fromhex(SERVER_PUB_KEY_HEX))
+    secret = private_key.exchange(ec.ECDH(), peer)
+    public = private_key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    padder = padding.PKCS7(128).padder()
+    padded = padder.update(password.encode("utf-8")) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(secret), modes.CBC(secret[:16])).encryptor()
+    encrypted = encryptor.update(padded) + encryptor.finalize()
+    return public.hex(), base64.b64encode(encrypted).decode("ascii")
 
 
 class CloudSessionState:
     def __init__(self, sid: str):
         self.sid = sid
         self.last_seen = time.time()
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.generation = 0
+        self.retired = False
+        self.acks = deque(maxlen=32)
         self.logged_in = False
         self.region = "us"
         self.email = ""
@@ -143,14 +129,13 @@ class CloudSessionState:
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=18) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            return json.loads(resp.read(2_000_000).decode("utf-8"))
 
     def login(self, region_key: str, email: str, password: str):
-        self.logout()
         region_key = region_key if region_key in REGIONS else "us"
         _, country = REGIONS[region_key]
-        self.log(f"Logging in to Anker Cloud ({region_key.upper()}) as {email}...")
-        pub_hex, enc_pwd = encrypt_password_ecdh_openssl(password)
+        self.log(f"Logging in to Anker Cloud ({region_key.upper()})...")
+        pub_hex, enc_pwd = encrypt_password_ecdh(password)
         res = self._api_post(region_key, "/passport/login", {
             "ab": country,
             "client_secret_info": {"public_key": pub_hex},
@@ -163,7 +148,7 @@ class CloudSessionState:
         if res.get("code") != 0 or not isinstance(res.get("data"), dict):
             msg = res.get("msg") or f"Login failed (code={res.get('code')})"
             self.log(f"ERROR: {msg}")
-            raise RuntimeError(msg)
+            raise ApiError(401, str(msg))
 
         d = res["data"]
         self.region = region_key
@@ -172,11 +157,10 @@ class CloudSessionState:
         self.user_id = d["user_id"]
         self.gtoken = hashlib.md5(self.user_id.encode("utf-8")).hexdigest()
         self.logged_in = True
-        self.log(f"Login OK! user_id={self.user_id[:8]}...")
+        self.log("Login OK")
 
         self._fetch_devices()
-        self._start_mqtt_bridge()
-        return self.snapshot()
+
 
     def _infer_pn(self, raw_pn: str, name: str, sn: str):
         if raw_pn:
@@ -194,6 +178,7 @@ class CloudSessionState:
 
     def _fetch_devices(self):
         res = self._api_post(self.region, "/power_service/v1/app/get_relate_and_bind_devices", {}, authed=True)
+        require_upstream_success(res)
         items = (res.get("data") or {}).get("data") or []
         devs = {}
         for it in items:
@@ -216,10 +201,11 @@ class CloudSessionState:
                 "batteryPercent": None,
                 "ports": [],
                 "lastUpdate": None,
+                "onlineSince": int(time.time() * 1000),
             }
         with self.lock:
             self.devices = devs
-        self.log(f"Found {len(devs)} Cloud device(s): " + ", ".join(f"{v['pn']}({k})" for k, v in devs.items()))
+        self.log(f"Found {len(devs)} Cloud device(s)")
 
     def _start_mqtt_bridge(self):
         bridge_path = find_first(BRIDGE_CANDIDATES)
@@ -242,8 +228,13 @@ class CloudSessionState:
             self.log("Warning: get_user_mqtt_info returned no cert")
             return
 
+        with self.lock:
+            if self.retired:
+                return
         thing = mqtt_info.get("thing_name") or ""
         cert_id = mqtt_info.get("certificate_id") or thing
+        with self.lock:
+            devices = list(self.devices.values())
         cfg = {
             "endpoint_addr": mqtt_info["endpoint_addr"],
             "port": 8883,
@@ -256,117 +247,198 @@ class CloudSessionState:
             "private_key": mqtt_info.get("private_key"),
             "devices": [
                 {"pn": d["pn"], "sn": d["sn"], "owner_user_id": d["ownerUserId"]}
-                for d in self.devices.values()
+                for d in devices
             ],
         }
-        proc = subprocess.Popen(
-            [sys.executable, bridge_path],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
-        self.bridge_proc = proc
-        proc.stdin.write(json.dumps(cfg) + "\n")
-        proc.stdin.flush()
-        self.log(f"Started AWS IoT MQTT bridge -> {cfg['endpoint_addr']}:8883")
-        threading.Thread(target=self._read_bridge_stdout, args=(proc,), daemon=True).start()
+        with self.lock:
+            if self.retired:
+                return
+            proc = subprocess.Popen(
+                [sys.executable, bridge_path],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                errors="replace",
+                bufsize=1,
+            )
+            self.bridge_proc = proc
+            generation = self.generation
+        try:
+            fd = proc.stdin.fileno()
+            os.set_blocking(fd, False)
+            remaining = memoryview((json.dumps(cfg, separators=(",", ":")) + "\n").encode())
+            deadline = time.monotonic() + 5
+            while remaining:
+                try:
+                    with self.lock:
+                        if proc is not self.bridge_proc or generation != self.generation:
+                            raise OSError("MQTT session closed")
+                        written = os.write(fd, remaining)
+                    remaining = remaining[written:]
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("MQTT bridge configuration timed out")
+                    select.select([], [fd], [], 0.1)
+            threading.Thread(target=self._read_bridge_stdout, args=(proc, generation), daemon=True).start()
+        except (OSError, ValueError):
+            self._bridge_ended(proc, generation)
+            if proc.stdout:
+                proc.stdout.close()
 
-    def _read_bridge_stdout(self, proc):
-        for raw_line in proc.stdout:
-            line = raw_line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except Exception:
-                self.log(f"MQTT: {line}")
-                continue
-            t = obj.get("type")
-            if t == "status":
+    def _read_bridge_stdout(self, proc, generation):
+        try:
+            for line in proc.stdout:
                 with self.lock:
-                    self.mqtt_connected = (obj.get("state") == "connected")
-                    self.mqtt_state = obj.get("msg", "")
-                self.log(obj.get("msg", ""))
-            elif t == "log":
-                self.log(obj.get("msg", ""))
-            elif t == "error":
-                self.log("ERR: " + obj.get("msg", ""))
-            elif t == "cmd_ack":
-                self.log(f"Cloud Remote ACK [{obj.get('sn')}] cmd=0x{int(obj.get('cmd',0)):04X} status=0x{int(obj.get('status',0)):02X}")
-            elif t == "telemetry":
-                d = obj.get("data") or {}
-                sn = d.get("sn")
-                with self.lock:
-                    self.packet_count += 1
-                    if sn in self.devices:
-                        dev = self.devices[sn]
-                        dev["wifiOnline"] = True
-                        dev["lastUpdate"] = int(time.time() * 1000)
-                        if d.get("totalW") is not None:
-                            dev["totalWatts"] = float(d["totalW"])
-                        if d.get("tempC") is not None:
-                            dev["tempC"] = float(d["tempC"])
-                        if d.get("batPct") is not None:
-                            dev["batteryPercent"] = float(d["batPct"])
-                        if d.get("ports"):
-                            dev["ports"] = d["ports"]
-                        if isinstance(d.get("a2345State"), dict) and d["a2345State"]:
-                            cur = dev.get("a2345State") or {}
-                            inc = d["a2345State"]
-                            cur.update({k: v for k, v in inc.items() if k not in ("portSwitchEvent", "portTimerEvent")})
-                            if isinstance(inc.get("portSwitchEvent"), dict):
-                                ev = inc["portSwitchEvent"]
-                                p = ev.get("port")
-                                if isinstance(p, int) and 0 <= p < 5:
-                                    sw = cur.get("portSwitches") or [True] * 5
-                                    sw[p] = bool(ev.get("on"))
-                                    cur["portSwitches"] = sw
-                                    pcs = cur.get("portControls") or [{"isOn": True} for _ in range(5)]
-                                    pcs[p]["isOn"] = bool(ev.get("on"))
-                                    cur["portControls"] = pcs
-                            if isinstance(inc.get("portTimerEvent"), dict):
-                                ev = inc["portTimerEvent"]
-                                p = ev.get("port")
-                                if isinstance(p, int) and 0 <= p < 5:
-                                    pcs = cur.get("portControls") or [{"isOn": True} for _ in range(5)]
-                                    pcs[p]["timerEnabled"] = bool(ev.get("enabled"))
-                                    pcs[p]["timerSeconds"] = int(ev.get("seconds") or 0)
-                                    pcs[p]["timerRemainingSeconds"] = int(ev.get("remaining") or 0)
-                                    cur["portControls"] = pcs
-                            dev["a2345State"] = cur
+                    if proc is not self.bridge_proc or generation != self.generation:
+                        break
+                    try:
+                        self._handle_bridge_packet(json.loads(line))
+                    except (ValueError, TypeError, AttributeError, KeyError, OverflowError, RecursionError):
+                        self.log("Ignored malformed MQTT bridge packet")
+        finally:
+            proc.stdout.close()
+            self._bridge_ended(proc, generation)
 
-    def trigger_realtime(self, pn: str, sn: str):
-        if self.bridge_proc and self.bridge_proc.stdin:
-            self.bridge_proc.stdin.write(json.dumps({"action": "trigger_realtime", "pn": pn, "sn": sn}) + "\n")
-            self.bridge_proc.stdin.flush()
+    def _handle_bridge_packet(self, obj):
+        kind = obj.get("type")
+        if kind == "status":
+            self.mqtt_connected = obj.get("state") == "connected"
+            self.mqtt_state = str(obj.get("msg", ""))
+            self.log(self.mqtt_state)
+        elif kind in ("log", "error"):
+            self.log(str(obj.get("msg", "")))
+        elif kind == "cmd_ack":
+            sn, cmd, status = obj["sn"], int(obj["cmd"]), int(obj["status"])
+            if sn in self.devices and 0 <= cmd <= 0xFFFF and 0 <= status <= 0xFF:
+                self.acks.append({"sn": sn, "cmd": cmd, "status": status, "receivedAt": int(time.time() * 1000)})
+                self.log(f"Cloud Remote ACK cmd=0x{cmd:04X} status=0x{status:02X}")
+        elif kind == "telemetry":
+            data = obj.get("data") or {}
+            dev = self.devices.get(data.get("sn"))
+            if dev is None or not any(data.get(key) is not None for key in
+                                      ("totalW", "tempC", "batPct", "ports", "a2345State")):
+                return
+            values = {}
+            for source, dest in (("totalW", "totalWatts"), ("tempC", "tempC"), ("batPct", "batteryPercent")):
+                if data.get(source) is not None:
+                    value = float(data[source])
+                    if math.isfinite(value):
+                        values[dest] = value
+            if isinstance(data.get("ports"), list) and data["ports"]:
+                values["ports"] = data["ports"]
+            settings = data.get("a2345State")
+            if isinstance(settings, dict) and settings:
+                current = deepcopy(dev.get("a2345State") or {})
+                current.update({k: v for k, v in settings.items() if k not in ("portSwitchEvent", "portTimerEvent")})
+                switches = current.get("portSwitches")
+                controls = current.get("portControls")
+                switches = [bool(switches[i]) if isinstance(switches, list) and i < len(switches) else True for i in range(5)]
+                controls = [controls[i] if isinstance(controls, list) and i < len(controls) and isinstance(controls[i], dict)
+                            else {"isOn": switches[i]} for i in range(5)]
+                for key in ("portSwitchEvent", "portTimerEvent"):
+                    event = settings.get(key)
+                    if not isinstance(event, dict):
+                        continue
+                    port = event.get("port")
+                    if type(port) is not int or not 0 <= port < len(controls):
+                        continue
+                    if key == "portSwitchEvent":
+                        switches[port] = controls[port]["isOn"] = bool(event.get("on"))
+                    else:
+                        controls[port].update(timerEnabled=bool(event.get("enabled")),
+                                              timerSeconds=int(event.get("seconds") or 0),
+                                              timerRemainingSeconds=int(event.get("remaining") or 0))
+                current.update(portControls=controls, portSwitches=switches)
+                values["a2345State"] = current
+            dev.update(values, wifiOnline=True, lastUpdate=int(time.time() * 1000))
+            self.packet_count += 1
 
-    def send_cmd(self, pn: str, sn: str, cmd: int, tlv_hex: str, group: int = 0x0F):
-        if not (self.bridge_proc and self.bridge_proc.stdin):
-            raise RuntimeError("MQTT chưa kết nối")
-        payload = {"action": "send_cmd", "pn": pn, "sn": sn, "cmd": int(cmd), "group": int(group), "tlv_hex": tlv_hex}
-        self.bridge_proc.stdin.write(json.dumps(payload) + "\n")
-        self.bridge_proc.stdin.flush()
+    def _bridge_ended(self, proc, generation):
+        with self.lock:
+            if proc is not self.bridge_proc or generation != self.generation:
+                return
+            self.bridge_proc = None
+            self.mqtt_connected = False
+            self.mqtt_state = "MQTT bridge đã ngắt kết nối"
+        stop_bridge(proc)
+
+    def require_device(self, sn, pn=None):
+        with self.lock:
+            if self.retired or not self.logged_in:
+                raise ApiError(401, "Phiên Cloud đã hết hạn")
+            device = self.devices.get(sn) if isinstance(sn, str) else None
+            if not device or (pn is not None and device["pn"] != pn):
+                raise ApiError(403, "Thiết bị không thuộc phiên Cloud này")
+            return device
+
+    def _bridge_request(self, payloads):
+        failure = None
+        with self.lock:
+            proc = self.bridge_proc
+            if self.retired or not self.mqtt_connected or not proc or proc.poll() is not None:
+                raise ApiError(503, "MQTT chưa kết nối")
+            for payload in payloads:
+                self.require_device(payload["sn"], payload["pn"])
+            fd = proc.stdin.fileno()
+            generation = self.generation
+            for payload in payloads:
+                data = (json.dumps(payload, separators=(",", ":")) + "\n").encode()
+                if len(data) > os.fpathconf(fd, "PC_PIPE_BUF"):
+                    raise ApiError(413, "MQTT command exceeds the bridge message limit")
+                try:
+                    os.write(fd, data)
+                except BlockingIOError:
+                    raise ApiError(503, "Hàng đợi MQTT đang đầy") from None
+                except OSError as error:
+                    failure = error
+                    break
+        if failure:
+            self._bridge_ended(proc, generation)
+            raise ApiError(503, "MQTT bridge đã ngắt kết nối") from None
+
+    def refresh(self, pn=None, sn=None):
+        with self.lock:
+            if pn is None and sn is None:
+                targets = [(d["pn"], d["sn"]) for d in self.devices.values()]
+            elif not isinstance(pn, str) or not isinstance(sn, str):
+                raise ApiError(400, "Cần cung cấp cả pn và sn")
+            else:
+                targets = [(pn, sn)]
+        self._bridge_request([{"action": "trigger_realtime", "pn": p, "sn": s} for p, s in targets])
+
+    def send_cmd(self, pn, sn, cmd, tlv_hex, group):
+        if (not isinstance(pn, str) or not isinstance(sn, str) or
+                type(cmd) is not int or not 0 <= cmd <= 0xFFFF or
+                type(group) is not int or not 0 <= group <= 255 or
+                not isinstance(tlv_hex, str) or len(tlv_hex) > 4096 or
+                not re.fullmatch(r"(?:[0-9a-fA-F]{2})*", tlv_hex)):
+            raise ApiError(400, "Lệnh Cloud không hợp lệ")
+        self._bridge_request([{"action": "send_cmd", "pn": pn, "sn": sn,
+                               "cmd": cmd, "group": group, "tlv_hex": tlv_hex}])
+        # Bridge ACK events carry the command and SN, without a request identifier.
+        return {"status": "queued"}
 
     def logout(self):
-        if self.bridge_proc:
-            try:
-                self.bridge_proc.terminate()
-            except Exception:
-                pass
-            self.bridge_proc = None
         with self.lock:
-            self.logged_in = False
-            self.mqtt_connected = False
+            self.generation += 1
+            self.retired = True
+            proc, self.bridge_proc = self.bridge_proc, None
+            self.logged_in = self.mqtt_connected = False
             self.mqtt_state = "Chưa kết nối Cloud"
-            self.auth_token = ""
-            self.user_id = ""
-            self.gtoken = ""
-            self.devices = {}
+            self.auth_token = self.user_id = self.gtoken = self.email = ""
+            self.devices.clear()
+            self.acks.clear()
+        if proc:
+            stop_bridge(proc)
 
     def snapshot(self):
         with self.lock:
+            devices = deepcopy(list(self.devices.values()))
+            cutoff = int(time.time() * 1000) - 30_000
+            for device in devices:
+                observed = device.pop("onlineSince")
+                device["wifiOnline"] &= (device["lastUpdate"] or observed) >= cutoff
             return {
                 "loggedIn": self.logged_in,
                 "region": self.region,
@@ -374,9 +446,40 @@ class CloudSessionState:
                 "mqttConnected": self.mqtt_connected,
                 "mqttState": self.mqtt_state,
                 "packetCount": self.packet_count,
-                "devices": list(self.devices.values()),
+                "devices": devices,
+                "acks": deepcopy(list(self.acks)),
                 "logs": self.logs[-60:],
             }
+
+
+def stop_bridge(proc):
+    try:
+        proc.terminate()
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    finally:
+        # The reader owns stdout and closes it after EOF.
+        if proc.stdin:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+
+
+class ApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def require_upstream_success(response):
+    if response.get("code") != 0:
+        raise ApiError(502, response.get("msg") or "Anker API request failed")
 
 
 SESSIONS = {}  # sid -> CloudSessionState
@@ -385,27 +488,55 @@ MAX_SESSIONS = 25
 SESSION_IDLE_TTL_SEC = 900  # Auto-close idle MQTT bridge after 15 minutes to keep Render Free tier fast
 
 
-def get_or_create_session(sid: str, create: bool = True):
-    sid = (sid or "").strip()
-    if len(sid) < 12 or len(sid) > 64:
-        sid = secrets.token_hex(16)
+def get_session(sid):
     with SESSIONS_LOCK:
-        st = SESSIONS.get(sid)
-        if st is None:
-            if not create:
-                return sid, None
-            # Evict oldest idle session if at capacity
-            if len(SESSIONS) >= MAX_SESSIONS:
-                oldest_sid = min(SESSIONS, key=lambda k: SESSIONS[k].last_seen)
-                SESSIONS[oldest_sid].logout()
-                del SESSIONS[oldest_sid]
-            st = CloudSessionState(sid)
-            SESSIONS[sid] = st
-        st.last_seen = time.time()
-        return sid, st
+        session = SESSIONS.get(sid)
+        if session:
+            session.last_seen = time.time()
+        return session
 
 
-def remove_session(sid: str):
+def login_session(old_sid, region, email, password):
+    if (not isinstance(region, str) or region not in REGIONS or
+            not isinstance(email, str) or not email.strip() or len(email) > 320 or
+            not isinstance(password, str) or not password or len(password) > 1024):
+        raise ApiError(400, "Thông tin đăng nhập không hợp lệ")
+    with SESSIONS_LOCK:
+        previous = SESSIONS.get(old_sid)
+        if old_sid and previous is None:
+            raise ApiError(409, "Phiên Cloud cũ đã hết hạn. Hãy thử đăng nhập lại.")
+    session = CloudSessionState(secrets.token_hex(32))
+    try:
+        session.login(region, email.strip(), password)
+        with SESSIONS_LOCK:
+            check_login_capacity(old_sid, previous)
+        session._start_mqtt_bridge()
+        with SESSIONS_LOCK:
+            check_login_capacity(old_sid, previous)
+            if previous:
+                del SESSIONS[old_sid]
+            SESSIONS[session.sid] = session
+            session.last_seen = time.time()
+        if previous:
+            previous.logout()
+        if session.retired:
+            raise ApiError(409, "Phiên Cloud đã kết thúc")
+        return session
+    except Exception:
+        remove_session(session.sid)
+        session.logout()
+        raise
+
+
+def check_login_capacity(old_sid, previous):
+    # Called with SESSIONS_LOCK held both before startup and before publication.
+    if previous and SESSIONS.get(old_sid) is not previous:
+        raise ApiError(409, "Phiên Cloud đã thay đổi")
+    if not previous and len(SESSIONS) >= MAX_SESSIONS:
+        raise ApiError(503, "Cloud đang đạt giới hạn phiên")
+
+
+def remove_session(sid):
     with SESSIONS_LOCK:
         st = SESSIONS.pop(sid, None)
     if st:
@@ -431,8 +562,52 @@ def _session_reaper_loop():
 threading.Thread(target=_session_reaper_loop, daemon=True).start()
 
 
-class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
-    daemon_threads = True
+class ThreadedHTTPServer(HTTPServer):
+    def __init__(self, *args):
+        self.workers = ThreadPoolExecutor(max_workers=16)
+        self.worker_slots = threading.BoundedSemaphore(16)
+        super().__init__(*args)
+
+    def get_request(self):
+        request, address = super().get_request()
+        request.settimeout(8)
+        return request, address
+
+    def process_request(self, request, address):
+        if not self.worker_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        self.workers.submit(self._handle_request, request, address)
+
+    def _handle_request(self, request, address):
+        try:
+            self.finish_request(request, address)
+        except (OSError, TimeoutError):
+            pass
+        finally:
+            self.shutdown_request(request)
+            self.worker_slots.release()
+
+    def server_close(self):
+        super().server_close()
+        self.workers.shutdown()
+
+
+MAX_BODY = 512 * 1024
+RATE_LOCK = threading.Lock()
+LOGIN_SLOTS = threading.BoundedSemaphore(4)
+RATE_EVENTS = {}
+
+
+def check_rate(action, ip, per_ip, total):
+    now = time.monotonic()
+    with RATE_LOCK:
+        events = RATE_EVENTS.setdefault(action, deque())
+        while events and now - events[0][0] >= 60:
+            events.popleft()
+        if len(events) >= total or sum(addr == ip for _, addr in events) >= per_ip:
+            raise ApiError(429, "Quá nhiều yêu cầu, vui lòng thử lại sau")
+        events.append((now, ip))
 
 
 DEBUG_LOGS = []
@@ -451,25 +626,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Session-ID, X-Debug-Key")
 
     def _check_debug_key(self):
-        if not DEBUG_LOG_KEY:
-            return True
-        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-        provided = (self.headers.get("X-Debug-Key", "").strip() or (qs.get("key", [""])[0] or "").strip())
-        return provided == DEBUG_LOG_KEY
+        return bool(DEBUG_LOG_KEY) and secrets.compare_digest(
+            self.headers.get("X-Debug-Key", "").encode(), DEBUG_LOG_KEY.encode()
+        )
 
-    def _get_sid(self, body=None):
-        hdr = self.headers.get("X-Session-ID", "").strip()
-        if hdr:
-            return hdr
-        if isinstance(body, dict) and body.get("sid"):
-            return str(body["sid"]).strip()
-        return ""
+    def _get_sid(self):
+        return self.headers.get("X-Session-ID", "").strip()
 
     def _json(self, code: int, obj: dict):
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self._cors()
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -482,11 +652,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
         if path in ("/", "/index.html"):
-            html_path = find_first(WEB_HTML_CANDIDATES)
-            if not html_path:
+            if HTML_BYTES is None:
                 self._json(404, {"ok": False, "error": "index.html not found"})
                 return
-            data = open(html_path, "rb").read()
+            data = HTML_BYTES
             self.send_response(200)
             self._cors()
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -527,10 +696,11 @@ class Handler(BaseHTTPRequestHandler):
                 items = [{k: v for k, v in x.items() if k != "content"} for x in reversed(DEBUG_LOGS)]
             self._json(200, {"ok": True, "logs": items})
         elif path == "/api/cloud/state":
-            sid, st = get_or_create_session(self._get_sid(), create=False)
+            sid = self._get_sid()
+            st = get_session(sid)
             if st is None:
                 self._json(200, {
-                    "ok": True, "sid": sid, "loggedIn": False, "region": "us", "email": "",
+                    "ok": True, "loggedIn": False, "region": "us", "email": "",
                     "mqttConnected": False, "mqttState": "Chưa kết nối Cloud",
                     "packetCount": 0, "devices": [], "logs": []
                 })
@@ -541,79 +711,54 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        length = int(self.headers.get("Content-Length", "0") or 0)
-        raw = self.rfile.read(length) if length > 0 else b"{}"
         try:
-            body = json.loads(raw.decode("utf-8")) if raw else {}
-        except Exception:
-            body = {}
-
-        try:
+            if path == "/api/debug-log":
+                if not self._check_debug_key():
+                    raise ApiError(403, "Invalid debug key")
+                check_rate("debug", self.client_address[0], 6, 30)
             if path == "/api/cloud/login":
-                sid, st = get_or_create_session(self._get_sid(body), create=True)
-                snap = st.login(body.get("region", "us"), body.get("email", "").strip(), body.get("password", ""))
-                self._json(200, {"ok": True, "sid": sid, **snap})
-            elif path == "/api/cloud/refresh":
-                sid, st = get_or_create_session(self._get_sid(body), create=False)
-                if st is None:
-                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn, vui lòng đăng nhập lại."})
-                    return
-                if body.get("pn") and body.get("sn"):
-                    st.trigger_realtime(body["pn"], body["sn"])
+                check_rate("login", self.client_address[0], 6, 24)
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get("Transfer-Encoding") or len(lengths) > 1:
+                raise ApiError(400, "Invalid request framing")
+            if lengths and not re.fullmatch(r"[0-9]{1,12}", lengths[0]):
+                raise ApiError(400, "Invalid Content-Length")
+            length = int(lengths[0]) if lengths else 0
+            if length > MAX_BODY:
+                raise ApiError(413, "Request body too large")
+            raw = self.rfile.read(length) if length else b"{}"
+            if length and len(raw) != length:
+                raise ApiError(400, "Incomplete request body")
+            body = json.loads(raw)
+            if not isinstance(body, dict):
+                raise ApiError(400, "Expected a JSON object")
+            sid = self._get_sid()
+            if path == "/api/cloud/login":
+                if not LOGIN_SLOTS.acquire(blocking=False):
+                    raise ApiError(503, "Cloud đang xử lý nhiều yêu cầu đăng nhập")
+                try:
+                    st = login_session(sid, body.get("region", "us"), body.get("email"), body.get("password"))
+                finally:
+                    LOGIN_SLOTS.release()
+                self._json(200, {"ok": True, "sid": st.sid, **st.snapshot()})
+            elif path == "/api/cloud/logout":
+                remove_session(sid)
+                self._json(200, {"ok": True, "loggedIn": False, "devices": []})
+            elif path.startswith("/api/cloud/"):
+                st = get_session(sid)
+                if not st:
+                    raise ApiError(401, "Phiên Cloud đã hết hạn, vui lòng đăng nhập lại.")
+                if path == "/api/cloud/refresh":
+                    st.refresh(body.get("pn"), body.get("sn"))
+                    self._json(200, {"ok": True, **st.snapshot()})
+                elif path == "/api/cloud/cmd":
+                    result = st.send_cmd(body.get("pn"), body.get("sn"), body.get("cmd"),
+                                         body.get("tlv_hex", ""), body.get("group", 0x0F))
+                    self._json(202, {"ok": True, **result})
+                elif path in A2345_SETTINGS:
+                    self._json(200, {"ok": True, **self._a2345_settings(st, path, body)})
                 else:
-                    for d in st.snapshot()["devices"]:
-                        st.trigger_realtime(d["pn"], d["sn"])
-                self._json(200, {"ok": True, "sid": sid, **st.snapshot()})
-            elif path == "/api/cloud/cmd":
-                sid, st = get_or_create_session(self._get_sid(body), create=False)
-                if st is None:
-                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn, vui lòng đăng nhập lại."})
-                    return
-                st.send_cmd(
-                    body["pn"],
-                    body["sn"],
-                    int(body["cmd"]),
-                    body.get("tlv_hex", ""),
-                    int(body.get("group", 0x0F)),
-                )
-                self._json(200, {"ok": True, "sid": sid})
-            elif path == "/api/cloud/a2345/port_remarks":
-                sid, st = get_or_create_session(self._get_sid(body), create=False)
-                if st is None or not st.logged_in:
-                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn."})
-                    return
-                sn = str(body.get("sn", "")).strip()
-                res = st._api_post(st.region, "/mini_power/v1/app/setting/get_port_remarks", {"device_sn": sn}, authed=True)
-                remarks = {}
-                for it in ((res.get("data") or {}).get("port_remarks") or []):
-                    if isinstance(it, dict) and it.get("port_name"):
-                        remarks[str(it["port_name"]).upper()] = str(it.get("remark") or "")
-                self._json(200, {"ok": True, "sid": sid, "remarks": remarks})
-            elif path == "/api/cloud/a2345/set_port_remark":
-                sid, st = get_or_create_session(self._get_sid(body), create=False)
-                if st is None or not st.logged_in:
-                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn."})
-                    return
-                sn = str(body.get("sn", "")).strip()
-                port_name = str(body.get("port_name", "")).strip().upper()
-                remark = str(body.get("remark", "")).strip()[:40]
-                if port_name not in ("C1", "C2", "C3", "C4", "A1", "A2"):
-                    self._json(400, {"ok": False, "error": "port_name must be C1..C4, A1, or A2"})
-                    return
-                res = st._api_post(st.region, "/mini_power/v1/app/setting/set_port_remark", {"device_sn": sn, "port_name": port_name, "remark": remark}, authed=True)
-                if res.get("code") != 0:
-                    self._json(400, {"ok": False, "error": res.get("msg") or f"code={res.get('code')}"})
-                    return
-                self._json(200, {"ok": True, "sid": sid, "port_name": port_name, "remark": remark})
-            elif path == "/api/cloud/a2345/manual_screensavers":
-                sid, st = get_or_create_session(self._get_sid(body), create=False)
-                if st is None or not st.logged_in:
-                    self._json(401, {"ok": False, "error": "Phiên Cloud đã hết hạn."})
-                    return
-                sn = str(body.get("sn", "")).strip()
-                res = st._api_post(st.region, "/mini_power/v1/app/style/get_manual_clock_screensavers", {"sn": sn}, authed=True)
-                items = (res.get("data") or {}).get("list") or []
-                self._json(200, {"ok": True, "sid": sid, "list": items})
+                    raise ApiError(404, "Unknown endpoint")
             elif path == "/api/debug-log":
                 global DEBUG_LOG_SEQ
                 content = str(body.get("content", ""))[:262144]
@@ -636,17 +781,47 @@ class Handler(BaseHTTPRequestHandler):
                     if len(DEBUG_LOGS) > 20:
                         del DEBUG_LOGS[:-20]
                 self._json(200, {"ok": True, "id": entry["id"], "filename": filename, "size": entry["size"]})
-            elif path == "/api/cloud/logout":
-                sid = self._get_sid(body)
-                remove_session(sid)
-                self._json(200, {
-                    "ok": True, "loggedIn": False, "mqttConnected": False,
-                    "mqttState": "Đã đăng xuất Cloud", "devices": [], "logs": []
-                })
             else:
-                self._json(404, {"ok": False, "error": "Unknown endpoint"})
-        except Exception as e:
-            self._json(400, {"ok": False, "error": str(e)})
+                raise ApiError(404, "Unknown endpoint")
+        except ApiError as e:
+            self._json(e.status, {"ok": False, "error": str(e)})
+        except TimeoutError:
+            self._json(408, {"ok": False, "error": "Request timed out"})
+        except (ValueError, TypeError, KeyError, RecursionError):
+            self._json(400, {"ok": False, "error": "Invalid request"})
+        except (RuntimeError, urllib.error.URLError):
+            self._json(502, {"ok": False, "error": "Anker Cloud request failed"})
+        except OSError:
+            self._json(503, {"ok": False, "error": "Cloud service unavailable"})
+
+    def _a2345_settings(self, st, path, body):
+        sn = body.get("sn")
+        st.require_device(sn, "A2345")
+        suffix, sn_key = A2345_SETTINGS[path]
+        args = {sn_key: sn}
+        if suffix == "set_port_remark":
+            port = str(body.get("port_name", "")).strip().upper()
+            if port not in ("C1", "C2", "C3", "C4", "A1", "A2"):
+                raise ApiError(400, "port_name must be C1..C4, A1, or A2")
+            args.update(port_name=port, remark=str(body.get("remark", "")).strip()[:40])
+        result = st._api_post(st.region, "/mini_power/v1/app/setting/" + suffix, args, authed=True)
+        require_upstream_success(result)
+        st.require_device(sn, "A2345")
+        data = result.get("data") or {}
+        if suffix == "get_port_remarks":
+            return {"remarks": {str(item["port_name"]).upper(): str(item.get("remark") or "")
+                                for item in data.get("port_remarks") or []
+                                if isinstance(item, dict) and item.get("port_name")}}
+        if suffix == "get_manual_clock_screensavers":
+            return {"list": data.get("list") or []}
+        return {"port_name": args["port_name"], "remark": args["remark"]}
+
+
+A2345_SETTINGS = {
+    "/api/cloud/a2345/port_remarks": ("get_port_remarks", "device_sn"),
+    "/api/cloud/a2345/set_port_remark": ("set_port_remark", "device_sn"),
+    "/api/cloud/a2345/manual_screensavers": ("get_manual_clock_screensavers", "sn"),
+}
 
 
 if __name__ == "__main__":
@@ -658,5 +833,9 @@ if __name__ == "__main__":
         srv.serve_forever()
     except KeyboardInterrupt:
         with SESSIONS_LOCK:
-            for st in list(SESSIONS.values()):
-                st.logout()
+            sessions = list(SESSIONS.values())
+            SESSIONS.clear()
+        for st in sessions:
+            st.logout()
+    finally:
+        srv.server_close()

@@ -1,7 +1,9 @@
 FROM python:3.11-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir "cryptography>=45,<49"
 
 WORKDIR /app
 COPY web-cloud-server/server.py /app/server.py

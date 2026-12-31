@@ -3,7 +3,7 @@
 > **Ứng dụng theo dõi công suất thời gian thực (1Hz), sức khỏe pin (SOH), đo hiệu suất truyền tải và điều khiển chuyên sâu cho hệ sinh thái sạc Anker Prime — hỗ trợ Trình duyệt (Web) & macOS.**
 
 ![Made by Hoazg](https://img.shields.io/badge/Made%20by-Hoazg-00A9E0?style=for-the-badge)
-![Version](https://img.shields.io/badge/Version-v2.3.1-7C3AED?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-v2.3.2-7C3AED?style=for-the-badge)
 ![Models](https://img.shields.io/badge/Anker%20Prime-11%20Models-0FBD58?style=for-the-badge)
 ![Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-EF4444?style=for-the-badge)
 
@@ -13,15 +13,28 @@
 
 - **🌐 Bản Web (Chrome / Edge — không cần cài đặt):**
   👉 **[https://hoazgg.github.io/Anker-Prime-Monitor/](https://hoazgg.github.io/Anker-Prime-Monitor/)**
-- **🍎 Bản macOS (Apple Silicon · Native SwiftUI + Liquid Glass):**
-  👉 **[Tải AnkerPrimeMonitor-v2.3.1.dmg (v2.3.1 Latest)](https://github.com/Hoazgg/Anker-Prime-Monitor/releases/tag/v2.3.1)**
+- **🍎 Bản macOS (Universal Apple Silicon + Intel · Native SwiftUI + Liquid Glass):**
+  👉 **[Tải AnkerPrimeMonitor-v2.3.2.dmg (v2.3.2 Latest)](https://github.com/Hoazgg/Anker-Prime-Monitor/releases/tag/v2.3.2)**
 
 > 💡 **Lưu ý Anker Cloud:** Tài khoản đăng ký tại Việt Nam chọn khu vực **Europe / Việt Nam (EU/VN)** khi đăng nhập. Riêng **Trạm sạc A2345**, nên ưu tiên kết nối qua **Anker Cloud MQTT** để ổn định và điều khiển không giới hạn khoảng cách Bluetooth.
 
 ---
 
-## 🆕 Có gì mới ở v2.3.1 (Nâng cấp toàn diện A2345 · Tự động cập nhật 1-Click macOS)
+## 🆕 Có gì mới ở v2.3.2 (Bản vá lỗi & Bảo mật toàn diện macOS · Web · Cloud)
 
+- **☁️ Sửa lỗi nạp ảnh tùy chỉnh A2345 qua Anker Cloud (`0x0205`):**
+  - Chuẩn hóa payload `style/get_screensaver_img_url` (`{"id": <Int>, "type": "manual"}`) theo giao thức Anker gốc, tự cắt & nén ảnh chuẩn `480×200` JPEG lên S3 và áp dụng trực tiếp lên màn hình A2345.
+- **🔒 Vá bảo mật & ổn định lõi macOS + Auto-Updater:**
+  - Tăng cường xác thực BLE (ECDH / `0x0027`, kiểm tra checksum & ACK), sửa nén JPEG 4:4:4 cho `A2687` (`166×240`), cô lập session khi đổi thiết bị/đăng xuất, ẩn dữ liệu nhạy cảm trong log cục bộ (`~/Library/Logs/AnkerPrimeMonitor/`), tự xóa file chứng chỉ tạm mTLS ngay sau khi nạp.
+  - Auto-Updater kiểm tra **Bundle ID, codesign và SHA-256 checksum** trước khi cài đè, có rollback an toàn; đính kèm tuỳ chọn bật/tắt tự khởi động (`Bat-Tat-Auto-Start.command`) ngay trong DMG Universal Binary (`arm64 + x86_64`).
+- **🌐 Đồng bộ & vá lỗi bản Web + Cloud Server:**
+  - Loại bỏ nguy cơ XSS trong giao diện Web, bổ sung CSP, sửa lỗi khóa phiên BLE handshake & tách biệt trạng thái từng khe thiết bị, đồng bộ đầy đủ giao thức A91B2 / A2345 / Battery Guard với bản macOS.
+  - Nâng cấp `web-cloud-server`: cấp session ID an toàn phía server, kiểm tra quyền sở hữu thiết bị, giới hạn body/timeout và chuyển mã hóa sang thư viện `cryptography`.
+
+<details>
+<summary><strong>📌 Lịch sử thay đổi v2.3.1, v2.3.0 & v2.2.0</strong></summary>
+
+### v2.3.1 (Nâng cấp toàn diện A2345 · Tự động cập nhật 1-Click macOS)
 - **🔌 Trạm sạc Anker Prime A2345 (250W) — Đồng bộ giao thức chuẩn 100% (BLE & Cloud MQTT):**
   - **Công tắc từng cổng (`0x0207`) & Xác nhận an toàn:** Bật/tắt độc lập 5 nhóm cổng **`C1 · C2 · C3 · C4 · A`**, có hộp thoại xác nhận khi tắt nguồn tránh ngắt nhầm laptop/màn hình.
   - **Hẹn giờ tắt máy đếm ngược (`0x0209`):** Chọn nhanh **`Tắt` / `1 giờ` / `2 giờ` / `3 giờ` / `Tùy chỉnh`** (giờ & phút), hiển thị đếm ngược trực tiếp đồng bộ từ trạm sạc (`0x0A00` / `0x0307`).
@@ -36,9 +49,6 @@
   - Khi có phiên bản mới, hiển thị hộp thoại xác nhận → tự động tải `.dmg` có thanh tiến độ, giải nén ngầm, gỡ quarantine, thay thế bản cũ có rollback an toàn và tự khởi động lại ứng dụng.
 - **🛠️ Sửa lỗi lõi MQTT Bridge & Diagnostic Log:**
   - Sửa lỗi bỏ sót byte status `0x00` trong khung `0x0A00` và gói phản hồi ACK 11 byte `/res`; đính kèm đầy đủ Cloud MQTT & REST log vào báo cáo chẩn đoán Firebase.
-
-<details>
-<summary><strong>📌 Lịch sử thay đổi v2.3.0 & v2.2.0</strong></summary>
 
 ### v2.3.0 (Firebase & Đăng nhập Google · Đồng bộ 100% Mac ↔ Web)
 - Đăng nhập Google (OAuth 2.0 PKCE trên macOS + Firebase Auth/Firestore) đồng bộ lịch sử đo theo `S/N` và ngưỡng **Battery Guard** giữa macOS & Web (không lưu mật khẩu Anker lên Firebase).

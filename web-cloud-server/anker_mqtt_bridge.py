@@ -5,9 +5,12 @@ Connects to Anker's AWS IoT Core broker on port 8883 using X.509 client certific
 subscribes to dt/anker_power/<pn>/<sn>/{state_info,param_info}, sends realtime triggers,
 and streams decoded telemetry as JSON lines to stdout.
 """
+import atexit
 import base64
 import json
 import os
+import shutil
+import signal
 import socket
 import ssl
 import struct
@@ -17,9 +20,13 @@ import threading
 import time
 
 
+_stdout_lock = threading.Lock()
+
+
 def emit(obj):
-    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
+    with _stdout_lock:
+        sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
 
 
 def encode_remaining_length(length):
@@ -421,18 +428,31 @@ class AnkerMQTTBridge:
         self.sock = None
         self.lock = threading.Lock()
         self.running = True
-        self.cert_path = None
-        self.key_path = None
+        self.cert_directory = None
 
-    def _prepare_certs(self):
-        td = tempfile.mkdtemp(prefix="anker_mqtt_")
-        self.cert_path = os.path.join(td, "client.crt")
-        self.key_path = os.path.join(td, "client.key")
-        with open(self.cert_path, "w") as f:
-            f.write(self.cfg["certificate_pem"])
-        with open(self.key_path, "w") as f:
-            f.write(self.cfg["private_key"])
-        os.chmod(self.key_path, 0o600)
+    def _cleanup_certs(self):
+        if self.cert_directory is not None:
+            try:
+                shutil.rmtree(self.cert_directory)
+            except FileNotFoundError:
+                pass
+            self.cert_directory = None
+
+    def _tls_context(self):
+        ctx = ssl.create_default_context()
+        self.cert_directory = tempfile.mkdtemp(prefix="anker_mqtt_")
+        try:
+            paths = []
+            for name, field in (("client.crt", "certificate_pem"), ("client.key", "private_key")):
+                path = os.path.join(self.cert_directory, name)
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "w") as pem:
+                    pem.write(self.cfg.pop(field))
+                paths.append(path)
+            ctx.load_cert_chain(certfile=paths[0], keyfile=paths[1])
+            return ctx
+        finally:
+            self._cleanup_certs()
 
     def _send_raw(self, data):
         with self.lock:
@@ -480,16 +500,16 @@ class AnkerMQTTBridge:
         if pn == "A1903":
             self.publish_cmd(pn, sn, 0x0057, owner_id=owner_id)
             self.publish_cmd(pn, sn, 0x0200, owner_id=owner_id)
-            emit({"type": "log", "msg": f"Sent A1903 Realtime (0x0057) + Status (0x0200) -> cmd/anker_power/{pn}/{sn}/req"})
+            emit({"type": "log", "msg": f"Sent A1903 Realtime (0x0057) + Status (0x0200)"})
         elif pn == "A25X7":
             self.publish_cmd(pn, sn, 0x0200, owner_id=owner_id)
             self.publish_cmd(pn, sn, 0x020B, owner_id=owner_id)
             self.publish_cmd(pn, sn, 0x0057, owner_id=owner_id)
-            emit({"type": "log", "msg": f"Sent A25X7 Status/Realtime (0x0200/0x020B/0x0057) -> cmd/anker_power/{pn}/{sn}/req"})
+            emit({"type": "log", "msg": f"Sent A25X7 Status/Realtime (0x0200/0x020B/0x0057)"})
         else:
             self.publish_cmd(pn, sn, 0x0200, owner_id=owner_id)
             self.publish_cmd(pn, sn, 0x020B, owner_id=owner_id)
-            emit({"type": "log", "msg": f"Sent {pn} Status (0x0200) + Realtime 1Hz (0x020B) -> cmd/anker_power/{pn}/{sn}/req"})
+            emit({"type": "log", "msg": f"Sent {pn} Status (0x0200) + Realtime 1Hz (0x020B)"})
 
     def _stdin_loop(self):
         for line in sys.stdin:
@@ -513,12 +533,20 @@ class AnkerMQTTBridge:
                             owner_id = d.get("owner_user_id")
                             break
                     self.publish_cmd(pn, sn, cmd_id, tlv=tlv_bytes, owner_id=owner_id, group=group)
-                    emit({"type": "log", "msg": f"TX Cloud Remote cmd=0x{cmd_id:04X} ({len(tlv_bytes or b'')}B) -> cmd/anker_power/{pn}/{sn}/req"})
+                    emit({"type": "log", "msg": f"TX Cloud Remote cmd=0x{cmd_id:04X} ({len(tlv_bytes or b'')}B)"})
                 elif cmd.get("action") == "stop":
-                    self.running = False
                     break
             except Exception as e:
-                emit({"type": "error", "msg": f"stdin cmd error: {e}"})
+                emit({"type": "error", "msg": f"stdin cmd error: {type(e).__name__}"})
+
+        # EOF also means the parent exited or closed the bridge.
+        self.running = False
+        with self.lock:
+            if self.sock:
+                try:
+                    self.sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
 
     def _ping_loop(self):
         tick = 0
@@ -541,7 +569,7 @@ class AnkerMQTTBridge:
                 pass
 
     def run(self):
-        self._prepare_certs()
+        ctx = self._tls_context()
         threading.Thread(target=self._stdin_loop, daemon=True).start()
         threading.Thread(target=self._ping_loop, daemon=True).start()
 
@@ -557,9 +585,7 @@ class AnkerMQTTBridge:
             try:
                 client_id = cid_candidates[cid_idx % len(cid_candidates)]
                 self.cfg["client_id"] = client_id
-                emit({"type": "status", "state": "connecting", "msg": f"Đang kết nối AWS IoT TLS {host}:{port} (client_id={client_id[:24]}...)..."})
-                ctx = ssl.create_default_context()
-                ctx.load_cert_chain(certfile=self.cert_path, keyfile=self.key_path)
+                emit({"type": "status", "state": "connecting", "msg": f"Đang kết nối AWS IoT TLS..."})
                 raw_sock = socket.create_connection((host, port), timeout=15)
                 tls_sock = ctx.wrap_socket(raw_sock, server_hostname=host)
                 tls_sock.settimeout(60)
@@ -606,14 +632,14 @@ class AnkerMQTTBridge:
                         idx = 2 + tlen + (2 if qos > 0 else 0)
                         payload = pkt_body[idx:]
                         decoded = decode_anker_payload(topic, payload)
-                        emit({"type": "log", "msg": f"RX [{topic}] cmd={decoded.get('cmd','-')} W={decoded.get('totalW')} ({len(payload)}B) {decoded.get('preview','')[:90]}"})
+                        emit({"type": "log", "msg": f"RX cmd={decoded.get('cmd','-')} W={decoded.get('totalW')} ({len(payload)}B)"})
                         if "/res" in topic and "ackCmd" in decoded:
                             emit({"type": "cmd_ack", "sn": decoded.get("sn", ""), "cmd": decoded["ackCmd"], "status": decoded.get("ackStatus", 0)})
                         emit({"type": "telemetry", "data": decoded})
                     elif pkt_type == 13:  # PINGRESP
                         pass
             except Exception as e:
-                emit({"type": "status", "state": "reconnecting", "msg": f"MQTT gián đoạn ({e}) · Thử lại sau 5s..."})
+                emit({"type": "status", "state": "reconnecting", "msg": f"MQTT gián đoạn ({type(e).__name__}) · Thử lại sau 5s..."})
                 with self.lock:
                     try:
                         if self.sock:
@@ -628,4 +654,21 @@ if __name__ == "__main__":
     cfg_raw = sys.stdin.readline()
     if not cfg_raw:
         sys.exit(1)
-    AnkerMQTTBridge(json.loads(cfg_raw)).run()
+    bridge = AnkerMQTTBridge(json.loads(cfg_raw))
+    del cfg_raw
+
+    def terminate(signum, _frame):
+        # Avoid interrupting mkdtemp before its path is recorded.
+        bridge.running = False
+        if bridge.cert_directory is None and "private_key" not in bridge.cfg:
+            raise SystemExit(128 + signum)
+
+    atexit.register(bridge._cleanup_certs)
+    # SIGINT/SIGTERM exit through finally once the SSL loader or bounded
+    # network operation returns. No TLS key files exist during network I/O.
+    signal.signal(signal.SIGINT, terminate)
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        bridge.run()
+    finally:
+        bridge._cleanup_certs()
