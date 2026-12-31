@@ -15,7 +15,7 @@
   👉 **[https://hoazgg.github.io/Anker-Prime-Monitor/](https://hoazgg.github.io/Anker-Prime-Monitor/)**
 - **🍎 Bản macOS (Universal Apple Silicon + Intel · Native SwiftUI + Liquid Glass):**
   👉 **[Tải AnkerPrimeMonitor-v2.3.2.dmg (v2.3.2 Latest)](https://github.com/Hoazgg/Anker-Prime-Monitor/releases/tag/v2.3.2)**
-- **🍎 Bản Window (Universal Apple Silicon + Intel · Native SwiftUI + Liquid Glass):**
+- **🪟 Bản Windows (Universal Apple Silicon + Intel · Native SwiftUI + Liquid Glass):**
   👉 **[Tải AnkerPrimeMonitor-v2.3.2.Exe (v2.3.2 Latest)](https://github.com/Hoazgg/Anker-Prime-Monitor/releases/tag/v2.3.2-windows)**
 
 > 💡 **Lưu ý Anker Cloud:** Tài khoản đăng ký tại Việt Nam chọn khu vực **Europe / Việt Nam (EU/VN)** khi đăng nhập. Riêng **Trạm sạc A2345**, nên ưu tiên kết nối qua **Anker Cloud MQTT** để ổn định và điều khiển không giới hạn khoảng cách Bluetooth.
