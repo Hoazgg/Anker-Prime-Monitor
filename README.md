@@ -1,10 +1,10 @@
 # ⚡ Anker Prime Monitor
 
-> **Ứng dụng theo dõi công suất thời gian thực (1Hz), sức khỏe pin (SOH), đo hiệu suất truyền tải và điều khiển chuyên sâu cho hệ sinh thái sạc Anker Prime — hỗ trợ Trình duyệt (Web) & macOS.**
+> **Ứng dụng theo dõi công suất thời gian thực (1Hz), sức khỏe pin (SOH), đo hiệu suất truyền tải và điều khiển chuyên sâu cho hệ sinh thái sạc Anker Prime — hỗ trợ Trình duyệt (Web), macOS và iOS.**
 
 ![Made by Hoazg](https://img.shields.io/badge/Made%20by-Hoazg-00A9E0?style=for-the-badge)
-![Version](https://img.shields.io/badge/Version-v2.3.2-7C3AED?style=for-the-badge)
-![Models](https://img.shields.io/badge/Anker%20Prime-11%20Models-0FBD58?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-v2.4.0-7C3AED?style=for-the-badge)
+![Models](https://img.shields.io/badge/Anker%20Prime-16%20Profiles-0FBD58?style=for-the-badge)
 ![Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-EF4444?style=for-the-badge)
 
 ---
@@ -14,7 +14,10 @@
 - **🌐 Bản Web (Chrome / Edge — không cần cài đặt):**
   👉 **[https://hoazgg.github.io/Anker-Prime-Monitor/](https://hoazgg.github.io/Anker-Prime-Monitor/)**
 - **🍎 Bản macOS (Universal Apple Silicon + Intel · Native SwiftUI + Liquid Glass):**
-  👉 **[Tải AnkerPrimeMonitor-v2.3.2.dmg (v2.3.2 Latest)](https://github.com/Hoazgg/Anker-Prime-Monitor/releases/tag/v2.3.2)**
+  👉 **[Tải AnkerPrimeMonitor-v2.4.0.dmg](https://github.com/Hoazgg/Anker-Prime-Monitor/releases/download/v2.4.0/AnkerPrimeMonitor-v2.4.0.dmg)**
+- **📱 Bản iOS Sideload (IPA unsigned)**
+
+  👉 **[Tải AnkerPrimeMonitor-v2.4.0.ipa](https://github.com/Hoazgg/Anker-Prime-Monitor/releases/download/v2.4.0/AnkerPrimeMonitor-v2.4.0.ipa)**
 - **🪟 Bản Windows (Universal Apple Silicon + Intel · Native SwiftUI + Liquid Glass):**
   👉 **[Tải AnkerPrimeMonitor-v2.3.2.Exe (v2.3.2 Latest)](https://github.com/Hoazgg/Anker-Prime-Monitor/releases/tag/v2.3.2-windows)**
 
@@ -22,7 +25,16 @@
 
 ---
 
-## 🆕 Có gì mới ở v2.3.2 (Bản vá lỗi & Bảo mật toàn diện macOS · Web · Cloud)
+## 🆕 Có gì mới ở v2.4.0 (build 8)
+
+- Đồng bộ 15 mã thiết bị và cấu hình tự động PRIME trên iOS, macOS và Web. Bổ sung nhận diện A2693, A2697 (140W), A110W và A110Y trên Web và Cloud Server. Mã A1902 dùng cấu hình A1903.
+- Xem và tải lại nhóm Combine Home của đế A1903. Ứng dụng macOS và iOS hiển thị ảnh pin chính hãng khi nhận diện được mã thiết bị.
+- macOS giữ phiên đang chọn khi cập nhật Cloud, thử kết nối lại khi BLE quá thời gian thiết lập và dùng API ảnh A2345 khi đang kết nối BLE. Web giữ danh sách ảnh A2345 nếu tải lại thất bại.
+
+<details>
+<summary><strong>📌 Lịch sử thay đổi v2.3.2, v2.3.1, v2.3.0 &amp; v2.2.0</strong></summary>
+
+### v2.3.2 (Bản vá lỗi & Bảo mật toàn diện macOS · Web · Cloud)
 
 - **☁️ Sửa lỗi nạp ảnh tùy chỉnh A2345 qua Anker Cloud (`0x0205`):**
   - Chuẩn hóa payload `style/get_screensaver_img_url` (`{"id": <Int>, "type": "manual"}`) theo giao thức Anker gốc, tự cắt & nén ảnh chuẩn `480×200` JPEG lên S3 và áp dụng trực tiếp lên màn hình A2345.
@@ -32,9 +44,6 @@
 - **🌐 Đồng bộ & vá lỗi bản Web + Cloud Server:**
   - Loại bỏ nguy cơ XSS trong giao diện Web, bổ sung CSP, sửa lỗi khóa phiên BLE handshake & tách biệt trạng thái từng khe thiết bị, đồng bộ đầy đủ giao thức A91B2 / A2345 / Battery Guard với bản macOS.
   - Nâng cấp `web-cloud-server`: cấp session ID an toàn phía server, kiểm tra quyền sở hữu thiết bị, giới hạn body/timeout và chuyển mã hóa sang thư viện `cryptography`.
-
-<details>
-<summary><strong>📌 Lịch sử thay đổi v2.3.1, v2.3.0 & v2.2.0</strong></summary>
 
 ### v2.3.1 (Nâng cấp toàn diện A2345 · Tự động cập nhật 1-Click macOS)
 - **🔌 Trạm sạc Anker Prime A2345 (250W) — Đồng bộ giao thức chuẩn 100% (BLE & Cloud MQTT):**

@@ -118,9 +118,16 @@ def build_anker_frame(cmd_id, tlv=None, group=0x0F):
     return raw + bytes([xor_checksum(raw)])
 
 
+# Known charger PNs use different temperature telemetry from power banks.
+CHARGER_PNS = {"A1902", "A1903", "A2345", "A25X7", "A2687", "A2693", "A2697", "A91B2"}
+POWER_BANK_PNS = {"A110A", "A110B", "A110G", "A110W", "A110Y", "A1336", "A1340", "A1341"}
+
+
 def decode_anker_payload(topic, raw_bytes):
     parts = topic.split("/")
     pn = parts[2] if len(parts) >= 4 else ""
+    if pn.upper() in CHARGER_PNS or pn.upper() in POWER_BANK_PNS:
+        pn = pn.upper()
     sn = parts[3] if len(parts) >= 4 else ""
     result = {"pn": pn, "sn": sn, "topic": topic, "ports": [], "totalW": None, "tempC": None, "batPct": None}
 
@@ -210,7 +217,7 @@ def decode_anker_payload(topic, raw_bytes):
 
         # Model-specific exact MQTT TLV decoding:
         # 1) A1903 (150W Charging Base): 0x0303 uses 0xA2..0xA4 (C1, C2, A1) with 0.1x scale; 0x0309/0x0a00 has 0xA1 = docked battery SOC %
-        if pn == "A1903":
+        if pn in ("A1903", "A1902"):
             if 0xA1 in tlvs and len(tlvs[0xA1]) >= 1:
                 soc = tlvs[0xA1][-1]
                 if 0 <= soc <= 100:
@@ -405,7 +412,7 @@ def decode_anker_payload(topic, raw_bytes):
             result["totalW"] = struct.unpack_from("<H", tlvs[0xB0], 0)[0] / 10.0
         # Desktop stations (A2345, A91B2, A1903, A25X7) do NOT expose a hardware temp sensor
         # (0xB3 = 01 3C is Screen Timeout 60s, NOT 60°C!). Only parse temp for battery devices.
-        if pn not in ("A2345", "A91B2", "A1903", "A25X7", "A2687"):
+        if pn not in CHARGER_PNS:
             for temp_tag in (0xBC, 0xBD):
                 if temp_tag in tlvs and len(tlvs[temp_tag]) >= 1 and result["tempC"] is None:
                     tv = tlvs[temp_tag][-1]

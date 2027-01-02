@@ -407,6 +407,12 @@
   .spec-row { display: flex; justify-content: space-between; padding: 8px 12px; border-top: 1px solid #2b2619; font-size: 12px; }
   pre.log { background: #0a0c10; border: 1px solid var(--border); border-radius: 10px; padding: 12px; height: 340px; overflow: auto; font-family: ui-monospace, monospace; font-size: 11.5px; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; max-width: 100%; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #pomodoroCard progress { width: 100%; accent-color: var(--orange); }
+  #pomodoroClock { font-size: 28px; font-variant-numeric: tabular-nums; }
+  #pomodoroSettings summary { cursor: pointer; font-weight: 600; }
+  .pomodoro-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 10px 0; }
+  .pomodoro-settings label { display: grid; gap: 4px; }
+  .pomodoro-settings input { max-width: 100%; }
   .col { display: flex; flex-direction: column; gap: 10px; }
   progress { width: 100%; height: 7px; accent-color: var(--gold); }
   .anker-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 26px; padding: 20px 26px; border-radius: 18px; margin-bottom: 16px; background: var(--panel); border: 1px solid var(--border); }
@@ -691,6 +697,7 @@
       <div>
         <div class="sb-brand-title">Anker Prime</div>
         <div class="sb-brand-sub">Made by Hoazg · © 2026</div>
+        <div class="sb-brand-sub">v2.4.0 · build 8</div>
       </div>
     </div>
 
@@ -906,6 +913,48 @@
   <section id="tab-control" class="hidden col">
     <div id="ctrlFeedback" class="card hidden" style="border-color:var(--green);color:var(--green)"></div>
 
+    <div class="card col" id="pomodoroCard">
+      <h3>Đồng hồ tập trung (Pomodoro)</h3>
+      <div class="kpi-sub">Chạy cục bộ trên web, luôn tùy chỉnh được và dùng được khi chưa kết nối thiết bị.</div>
+      <div id="pomodoroSetup" class="col">
+        <div class="row" id="pomodoroPresets">
+          <button class="btn" data-minutes="15">15p</button>
+          <button class="btn" data-minutes="25">25p</button>
+          <button class="btn" data-minutes="35">35p</button>
+          <button class="btn" data-minutes="45">45p</button>
+          <button class="btn" data-minutes="60">60p</button>
+          <button class="btn primary" id="pomodoroStart">Bắt đầu</button>
+        </div>
+        <details id="pomodoroSettings">
+          <summary>Tùy chỉnh</summary>
+          <div class="pomodoro-settings">
+            <label>Tập trung (phút)<input id="pomodoroFocus" type="number" min="1" max="180" step="1" value="25"></label>
+            <label>Nghỉ ngắn (phút)<input id="pomodoroShortBreak" type="number" min="1" max="60" step="1" value="5"></label>
+            <label>Nghỉ dài (phút)<input id="pomodoroLongBreak" type="number" min="5" max="60" step="1" value="15"></label>
+            <label>Số chu kỳ<input id="pomodoroRounds" type="number" min="1" max="12" step="1" value="4"></label>
+          </div>
+          <div class="row">
+            <label><input id="pomodoroAutoStart" type="checkbox"> Tự chuyển phiên</label>
+            <label><input id="pomodoroSound" type="checkbox" checked> Âm báo</label>
+          </div>
+        </details>
+      </div>
+      <div id="pomodoroActive" class="col hidden">
+        <div class="row" style="justify-content:space-between">
+          <strong id="pomodoroPhase" aria-live="polite"></strong>
+          <strong id="pomodoroClock" role="timer" aria-label="Thời gian còn lại"></strong>
+        </div>
+        <progress id="pomodoroProgress" value="0" max="1" aria-label="Tiến trình phiên"></progress>
+        <div class="row">
+          <button class="btn primary" id="pomodoroPause">Tạm dừng</button>
+          <button class="btn" id="pomodoroAdd">+5 phút</button>
+          <button class="btn" id="pomodoroSkip">Chuyển pha</button>
+          <button class="btn danger" id="pomodoroStop">Dừng</button>
+        </div>
+      </div>
+      <div id="pomodoroStatus" class="kpi-sub" role="status"></div>
+    </div>
+
     <!-- EXCLUSIVE A2345 CONTROL SUITE (ONLY SHOWN WHEN A2345 IS SELECTED OR CONNECTED) -->
     <div id="a2345ExclusivePanel" class="col hidden" style="gap:14px">
       <div class="card col" style="border-color:rgba(0,169,224,0.35)">
@@ -1001,6 +1050,12 @@
           <input id="a2345CustomUrlInput" type="text" placeholder="https://.../wallpaper-480x200.jpg" style="flex:1">
           <button class="btn primary" onclick="applyA2345CustomUrl()">Nạp Wi-Fi</button>
         </div>
+        <div class="row">
+          <strong>Ảnh màn hình chờ trên Anker Cloud</strong>
+          <button id="a2345ScreensaversReload" class="btn" onclick="refreshCloudDeviceList('A2345')">Tải lại</button>
+        </div>
+        <div id="a2345ScreensaversStatus" class="kpi-sub" role="status"></div>
+        <ul id="a2345ScreensaversList" class="hidden"></ul>
       </div>
 
       <!-- A2345 Sub 4: Điều khiển công tắc (0x0207) + Hẹn giờ tắt máy (0x0209) + Lịch trình điện (0x0208) -->
@@ -1213,15 +1268,12 @@
           </div>
           <span class="badge" style="color:#00a9e0">A1903 Exclusive</span>
         </div>
-        <div class="row" style="margin-top:6px">
-          <span style="min-width:150px">Pin đang đặt trên đế:</span>
-          <select onchange="showCtrl('Đang theo dõi pin gắn đế Pogo Pin: '+this.value)">
-            <option>Prime A110B (220W)</option>
-            <option>Prime A110A (300W)</option>
-            <option>Wukong A110G (220W)</option>
-            <option>Prime A1341 (New)</option>
-          </select>
+        <div class="row">
+          <strong>Combine Home · Thiết bị đã ghép</strong>
+          <button id="a1903GroupReload" class="btn" onclick="refreshCloudDeviceList('A1903')">Tải lại</button>
         </div>
+        <div id="a1903GroupStatus" class="kpi-sub" role="status"></div>
+        <ul id="a1903GroupList" class="hidden"></ul>
         <div class="row">
           <button class="btn primary" onclick="sendPortSwitch(0,true)">Bật Pogo Pin</button>
           <button class="btn" onclick="sendPortSwitch(0,false)">Tắt Pogo Pin</button>
@@ -1389,14 +1441,6 @@
         <button class="btn primary" onclick="syncClockNow()">Đồng bộ giờ máy tính ngay</button>
         <button class="btn" onclick="setClockFormat(false)">12 giờ</button>
         <button class="btn" onclick="setClockFormat(true)">24 giờ</button>
-      </div>
-      <div class="row">
-        <span style="min-width:190px">Đồng hồ tập trung (Pomodoro):</span>
-        <button class="btn" onclick="startPomodoro(15)">15 phút</button>
-        <button class="btn" onclick="startPomodoro(25)">25 phút</button>
-        <button class="btn" onclick="startPomodoro(45)">45 phút</button>
-        <button class="btn" onclick="stopPomodoro()">Dừng</button>
-        <strong id="pomoTxt" style="font-family:monospace;color:var(--red)"></strong>
       </div>
       <div class="row">
         <span style="min-width:190px">Ngôn ngữ trên màn hình sạc:</span>
@@ -1720,6 +1764,10 @@
     <div class="card col">
       <h2 style="color:var(--gold)">Hướng dẫn sử dụng nhanh — Anker Prime Monitor</h2>
       <p class="kpi-sub" style="font-size:13px">Ứng dụng chạy trực tiếp trên trình duyệt (100% cục bộ qua Bluetooth, không cần tài khoản Anker và không gửi dữ liệu ra ngoài).</p>
+      <div class="row">
+        <a class="btn" href="https://github.com/Hoazgg/Anker-Prime-Monitor/releases/download/v2.4.0/AnkerPrimeMonitor-v2.4.0.dmg">Tải macOS v2.4.0</a>
+        <a class="btn" href="https://github.com/Hoazgg/Anker-Prime-Monitor/releases/download/v2.4.0/AnkerPrimeMonitor-v2.4.0.ipa">Tải iOS v2.4.0 (sideload)</a>
+      </div>
     </div>
 
     <div class="card col">
@@ -1749,7 +1797,7 @@
           <li><strong>Chấm điểm (thang 100):</strong> Xuất phát 100đ, trừ 2đ mỗi 1% chai SOH, trừ 1đ mỗi 15 chu kỳ (sau 20 chu kỳ đầu), trừ 1–3đ nếu chênh lệch 2 cảm biến nhiệt ΔT cao.</li>
           <li><strong>Hiệu suất xả (%):</strong> Tỉ lệ giữa Wh đo thực tế ra cổng USB so với Wh lý thuyết mất đi theo % pin (mức tốt thường 82%–92%).</li>
           <li><strong>Không thấy thiết bị khi bấm Kết nối?</strong> Kiểm tra Bluetooth máy tính đã bật chưa, tắt app Anker trên điện thoại, và bấm nút trên cục pin để đánh thức màn hình.</li>
-          <li><strong>Dòng hỗ trợ (11 dòng):</strong> A110A (300W), A110B (220W), A110G (Wukong), A1340 (250W), A1336 (200W), A1341, A2687 (160W), A2345 (250W Station), A91B2 (240W 8-in-1), A1903 (150W Base), A25X7 (Qi2 Wireless).</li>
+          <li><strong>Dòng hỗ trợ (15 PN):</strong> A110A (300W), A110B (220W), A110G (Wukong), A1340 (250W), A1336 (200W), A1341, A2687 (160W), A2345 (250W Station), A91B2 (240W 8-in-1), A1903 (150W Base), A25X7 (Qi2 Wireless), A2693, A2697 (140W), A110W, A110Y. Mã A1902 dùng cấu hình A1903. Bộ chọn có thêm cấu hình PRIME tự động.</li>
         </ul>
       </div>
     </div>
@@ -1831,7 +1879,12 @@ const PROFILES = [
   { id:"A1903", code:"A1903", name:"ANKER PRIME A1903", sub:"150W Charging Base", charger:true, wh:0, mah:0, maxW:150, cycles:0, cell:"Pogo + GaN 150W Base", ports:["USB-C 1","USB-C 2","USB-A"] },
   { id:"A1341", code:"A1341", name:"ANKER PRIME A1341", sub:"Prime Power Bank (New)", charger:false, wh:99.54, mah:27650, maxW:250, cycles:500, cell:"99.54 Wh · Li-ion 21700", ports:["USB-C 1","USB-C 2","USB-A"] },
   { id:"A25X7", code:"A25X7", name:"ANKER PRIME A25X7", sub:"Qi2 / MagGo Wireless", charger:true, wh:0, mah:0, maxW:65, cycles:0, cell:"Qi2 Wireless Station", ports:["Qi2 Pad","Watch","Buds"] },
-  { id:"A91B2", code:"A91B2", name:"ANKER PRIME A91B2", sub:"Prime Charging Station", charger:true, wh:0, mah:0, maxW:240, cycles:0, cell:"AC + GaNPrime Station", ports:["USB-C 1","USB-C 2","USB-C 3","USB-C 4","USB-A 1","USB-A 2"] }
+  { id:"A91B2", code:"A91B2", name:"ANKER PRIME A91B2", sub:"Prime Charging Station", charger:true, wh:0, mah:0, maxW:240, cycles:0, cell:"AC + GaNPrime Station", ports:["USB-C 1","USB-C 2","USB-C 3","USB-C 4","USB-A 1","USB-A 2"] },
+  {id:"GENERIC", code:"PRIME", name:"ANKER PRIME DEVICE", sub:"Auto BLE Inspector", charger:false, wh:72.36, mah:20100, maxW:220, cycles:500, cell:"Anker Prime Smart BMS", ports:["USB-C 1", "USB-C 2", "USB-A"]},
+  {id:"A2693", code:"A2693", name:"Anker A2693", sub:"Thông số định mức chưa xác minh", charger:true, wh:0, mah:0, maxW:0, cycles:0, cell:"Chưa xác minh", ports:[], telemetryOnly:true},
+  {id:"A2697", code:"A2697", name:"A2697 Charger 140W", sub:"140W", charger:true, wh:0, mah:0, maxW:140, cycles:0, cell:"Chưa xác minh", ports:["USB-C 1", "USB-C 2", "USB-C 3", "USB-A"], telemetryOnly:true},
+  {id:"A110W", code:"A110W", name:"Anker A110W", sub:"Thông số định mức chưa xác minh", charger:false, wh:0, mah:0, maxW:0, cycles:0, cell:"Chưa xác minh", ports:[], telemetryOnly:true},
+  {id:"A110Y", code:"A110Y", name:"Anker A110Y", sub:"Thông số định mức chưa xác minh", charger:false, wh:0, mah:0, maxW:0, cycles:0, cell:"Chưa xác minh", ports:[], telemetryOnly:true}
 ];
 
 const SVC_8C85="8c850001-0302-41c5-b46e-cf057c562025", WR_8C85="8c850002-0302-41c5-b46e-cf057c562025", NTF_8C85="8c850003-0302-41c5-b46e-cf057c562025";
@@ -1954,6 +2007,9 @@ function detectModel(sn, is2215, isGcm, advName="") {
   const s = ((sn || "") + " " + (advName || "")).toUpperCase();
   // Service 2215 is exclusive to A1340 / A1336 — check BEFORE AFY prefix (A1340 serials can also start with AFY!)
   if (is2215) return s.includes("A1336") ? PROFILES.find(p=>p.id==="A1336") : PROFILES.find(p=>p.id==="A1340");
+  const tokens = s.match(/[A-Z0-9]+/g) || [];
+  const explicit = PROFILES.find(p => p.telemetryOnly && tokens.includes(p.id));
+  if (explicit) return explicit;
   if (s.includes("A1340")) return PROFILES.find(p=>p.id==="A1340");
   if (s.includes("A1336")) return PROFILES.find(p=>p.id==="A1336");
   if (s.includes("A2345") || s.startsWith("ASH")) return PROFILES.find(p=>p.id==="A2345");
@@ -3132,14 +3188,184 @@ async function setDeviceLang(code) {
     else showCtrl(`Thiết bị từ chối đổi ngôn ngữ 0x0202 (mã 0x${r[0].toString(16).toUpperCase()}).`);
   } catch (e) { if (e instanceof CloudCommandQueued) return showCtrl(e.message); showCtrl("Không nhận được phản hồi đổi ngôn ngữ 0x0202: " + e.message); }
 }
-let pomoIv=null, pomoSec=0;
-async function startPomodoro(mins) {
-  clearInterval(pomoIv); pomoSec = mins*60;
-  const el=document.getElementById("pomoTxt");
-  const tick=()=>{ const m=String(Math.floor(pomoSec/60)).padStart(2,"0"), s=String(pomoSec%60).padStart(2,"0"); el.textContent=`🍅 ${m}:${s}`; if(pomoSec<=0){clearInterval(pomoIv);el.textContent="🍅 Xong!";alert(`Hết giờ Pomodoro ${mins} phút!`);} else pomoSec--; };
-  tick(); pomoIv=setInterval(tick,1000); showCtrl(`Đã bắt đầu Pomodoro ${mins} phút.`);
+// Local Pomodoro timer
+{
+  const el = name => document.getElementById("pomodoro" + name);
+  const inputNames = ["Focus", "ShortBreak", "LongBreak", "Rounds"];
+  const defaultMinutes = { Focus: 25, ShortBreak: 5, LongBreak: 15, Rounds: 4 };
+  const storageKey = "anker_pomodoro_settings";
+  let settings = { ...defaultMinutes, AutoStart: false, Sound: true };
+  let session = null;
+  let interval = null;
+  let audioContext;
+
+  function clampSetting(name, value, fallback) {
+    const input = el(name);
+    const number = Number(value);
+    if (value == null || String(value).trim() === "" || !Number.isFinite(number)) return fallback;
+    return Math.min(Number(input.max), Math.max(Number(input.min), Math.round(number)));
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved) {
+      for (const name of inputNames) settings[name] = clampSetting(name, saved[name], settings[name]);
+      for (const name of ["AutoStart", "Sound"]) {
+        if (typeof saved[name] === "boolean") settings[name] = saved[name];
+      }
+    }
+  } catch {}
+
+  for (const name of inputNames) el(name).value = settings[name];
+  el("AutoStart").checked = settings.AutoStart;
+  el("Sound").checked = settings.Sound;
+
+  function saveSettings() {
+    for (const name of inputNames) {
+      settings[name] = clampSetting(name, el(name).value, settings[name]);
+      el(name).value = settings[name];
+    }
+    settings.AutoStart = el("AutoStart").checked;
+    settings.Sound = el("Sound").checked;
+    try { localStorage.setItem(storageKey, JSON.stringify(settings)); } catch {}
+  }
+
+  for (const name of [...inputNames, "AutoStart", "Sound"]) {
+    el(name).addEventListener("change", saveSettings);
+  }
+
+  function unlockAudio() {
+    if (!settings.Sound) return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    try {
+      audioContext ??= new AudioContext();
+      if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+    } catch {}
+  }
+
+  function beep() {
+    if (!settings.Sound || audioContext?.state !== "running") return;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const now = audioContext.currentTime;
+    oscillator.frequency.value = 880;
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.3);
+  }
+
+  function beginPhase(phase, round, start) {
+    const total = settings[phase] * 60;
+    session = { phase, round, total, remaining: total, deadline: start === null ? null : start + total * 1000 };
+  }
+
+  function endSession(status) {
+    session = null;
+    clearInterval(interval);
+    interval = null;
+    el("Status").textContent = status;
+  }
+
+  function nextPhase(time) {
+    const start = settings.AutoStart ? time : null;
+    const { phase, round } = session;
+    if (phase === "Focus") {
+      beginPhase(round < settings.Rounds ? "ShortBreak" : "LongBreak", round, start);
+    } else if (phase === "ShortBreak") {
+      beginPhase("Focus", round + 1, start);
+    } else {
+      endSession("Đã hoàn thành các phiên tập trung và nghỉ.");
+    }
+  }
+
+  function remainingAt(now) {
+    return session.deadline === null ? session.remaining : Math.min(session.total, (session.deadline - now) / 1000);
+  }
+
+  function render(now = Date.now()) {
+    el("Active").classList.toggle("hidden", !session);
+    el("Setup").classList.toggle("hidden", !!session);
+    if (!session) return;
+    const { phase, round, total, deadline } = session;
+    const label = phase === "Focus" ? `Tập trung ${round}/${settings.Rounds}` : phase === "ShortBreak" ? "Nghỉ ngắn" : "Nghỉ dài";
+    if (el("Phase").textContent !== label) el("Phase").textContent = label;
+    const remaining = Math.max(0, Math.ceil(remainingAt(now)));
+    const clock = [Math.floor(remaining / 60), remaining % 60].map(part => String(part).padStart(2, "0")).join(":");
+    if (el("Clock").textContent !== clock) el("Clock").textContent = clock;
+    el("Progress").max = total;
+    el("Progress").value = total - remaining;
+    el("Pause").textContent = deadline === null ? "Tiếp tục" : "Tạm dừng";
+  }
+
+  function tick(now = Date.now()) {
+    let phaseEnded = false;
+    while (session?.deadline != null && session.deadline <= now) {
+      phaseEnded = true;
+      nextPhase(session.deadline);
+    }
+    if (phaseEnded) beep();
+    render(now);
+  }
+
+  function start(minutes) {
+    if (minutes !== undefined) el("Focus").value = minutes;
+    saveSettings();
+    unlockAudio();
+    el("Status").textContent = "";
+    beginPhase("Focus", 1, Date.now());
+    clearInterval(interval);
+    interval = setInterval(tick, 250);
+    render();
+  }
+
+  el("Start").addEventListener("click", () => start());
+  el("Presets").addEventListener("click", event => {
+    const button = event.target.closest("button[data-minutes]");
+    if (button) start(Number(button.dataset.minutes));
+  });
+  el("Pause").addEventListener("click", () => {
+    const now = Date.now();
+    if (session?.deadline != null && session.deadline <= now) {
+      tick(now);
+      return;
+    }
+    if (!session) return;
+    unlockAudio();
+    if (session.deadline === null) {
+      session.deadline = now + session.remaining * 1000;
+    } else {
+      session.remaining = remainingAt(now);
+      session.deadline = null;
+    }
+    render(now);
+  });
+  el("Add").addEventListener("click", () => {
+    const now = Date.now();
+    tick(now);
+    if (!session) return;
+    const extension = Math.min(300, 86400 - session.total);
+    session.total += extension;
+    if (session.deadline === null) session.remaining += extension;
+    else session.deadline += extension * 1000;
+    render(now);
+  });
+  el("Skip").addEventListener("click", () => {
+    if (!session) return;
+    unlockAudio();
+    const now = Date.now();
+    nextPhase(now);
+    render(now);
+  });
+  el("Stop").addEventListener("click", () => {
+    endSession("");
+    render();
+  });
+  document.addEventListener("visibilitychange", () => tick());
 }
-async function stopPomodoro() { clearInterval(pomoIv); document.getElementById("pomoTxt").textContent=""; showCtrl("Đã dừng Pomodoro."); }
 async function factoryResetDevice() {
   if (!connected) return showCtrl("Hãy kết nối thiết bị trước.");
   if (!confirm("Khôi phục toàn bộ cài đặt trên thiết bị Anker Prime về mặc định?")) return;
@@ -3286,7 +3512,8 @@ function updateUI() {
   document.getElementById("a1903ExclusivePanel")?.classList.toggle("hidden", !isA1903);
   document.getElementById("a25x7ExclusivePanel")?.classList.toggle("hidden", !isA25X7);
   document.getElementById("a91b2ExclusivePanel")?.classList.toggle("hidden", !isA91B2);
-  document.getElementById("genericControlPanels")?.classList.toggle("hidden", hasExclusive);
+  document.getElementById("genericControlPanels")?.classList.toggle("hidden", hasExclusive || !!profile.telemetryOnly);
+  syncCloudDeviceLists();
   if (isA2345 && a2345Panel) {
     const key = state.sn + ":" + a2345View.customRevision;
     if (a2345Panel.dataset.rendered !== key) {
@@ -3414,7 +3641,7 @@ function updateUI() {
   document.getElementById("heroSohFill").style.width = `${Math.max(0, Math.min(100, state.soh))}%`;
 
   document.getElementById("heroPct").innerHTML = profile.charger ? `${state.curW.toFixed(1)}<small>W</small>` : `${Math.floor(state.bat)}<small>%</small>`;
-  document.getElementById("heroWatt").textContent = profile.charger ? `/ ${profile.maxW} W` : `⚡ ${state.curW.toFixed(1)} W`;
+  document.getElementById("heroWatt").textContent = profile.charger ? (profile.maxW ? `/ ${profile.maxW} W` : "—") : `⚡ ${state.curW.toFixed(1)} W`;
   document.getElementById("heroWatt").style.color = inW > 0.5 ? "#0fbd58" : "#00a9e0";
   document.getElementById("heroModelName").textContent = profile.name;
   document.getElementById("heroSubBadge").textContent = profile.sub;
@@ -3439,9 +3666,9 @@ function updateUI() {
   const clkGrid = document.getElementById("clockStyleGrid");
   const scrPid = profile.id;
   const isNoLcd = scrPid === "A1903";
-  const supportsCustom = !["A1340", "A1336", "A91B2", "A1903"].includes(scrPid);
+  const supportsCustom = !profile.telemetryOnly && !["A1340", "A1336", "A91B2", "A1903"].includes(scrPid);
   document.getElementById("a1903NoLcdNote")?.classList.toggle("hidden", !isNoLcd);
-  document.getElementById("scrMainControls")?.classList.toggle("hidden", isNoLcd);
+  document.getElementById("scrMainControls")?.classList.toggle("hidden", isNoLcd || !!profile.telemetryOnly);
   document.getElementById("customUploadBox")?.classList.toggle("hidden", !supportsCustom);
   document.getElementById("noCustomUploadNote")?.classList.toggle("hidden", supportsCustom || isNoLcd);
   document.getElementById("a110bWukongHint")?.classList.toggle("hidden", scrPid !== "A110B");
@@ -4268,8 +4495,8 @@ function exportHistoryCSV() {
 
 // === TELEGRAM LOG REPORTER ===
 // Bản cục bộ (riêng tư) gắn sẵn Bot Token mới; KHÔNG đẩy chuỗi token này lên GitHub công khai:
-const DEFAULT_TG_BOT_TOKEN = '';
-const DEFAULT_TG_CHAT_ID = '';
+const DEFAULT_TG_BOT_TOKEN = "";
+const DEFAULT_TG_CHAT_ID = "";
 
 function loadTgConfig() {
   const tokEl = document.getElementById("tgBotToken");
@@ -5021,6 +5248,77 @@ async function cloudFetch(path, body, session = webCloudSession) {
   return data;
 }
 
+const cloudDeviceLists = {
+  A1903: { id:"a1903Group", path:"/a1903-group", field:"members", empty:"Nhóm chưa có thiết bị." },
+  A2345: { id:"a2345Screensavers", path:"/a2345/manual_screensavers", field:"list", empty:"Chưa có ảnh màn hình chờ." }
+};
+
+function cloudDeviceListTarget(model) {
+  if (!webCloudSession || profile.id !== model || !state.sn) return null;
+  const serial = state.sn.trim().toUpperCase();
+  return webCloudDevicesCache.find(d => d.sn.toUpperCase() === serial &&
+    (d.pn === model || (model === "A1903" && d.pn === "A1902")))?.sn || null;
+}
+
+function syncCloudDeviceLists() {
+  for (const [model, panel] of Object.entries(cloudDeviceLists)) {
+    const sn = cloudDeviceListTarget(model);
+    const session = webCloudSession;
+    if (panel.target?.sn === sn && panel.target?.session === session) continue;
+    panel.target = { sn, session };
+    const list = document.getElementById(panel.id + "List");
+    list.replaceChildren();
+    list.classList.add("hidden");
+    document.getElementById(panel.id + "Reload").disabled = !sn;
+    document.getElementById(panel.id + "Status").textContent = sn ? "" : session
+      ? `Mở thiết bị ${model} đã liên kết với tài khoản Anker Cloud.`
+      : "Đăng nhập Anker Cloud để tải danh sách.";
+    if (sn) void refreshCloudDeviceList(model);
+  }
+}
+
+async function refreshCloudDeviceList(model) {
+  const panel = cloudDeviceLists[model];
+  const target = panel.target;
+  if (!target?.sn || target.session !== webCloudSession || target.sn !== cloudDeviceListTarget(model)) return;
+  const button = document.getElementById(panel.id + "Reload");
+  if (button.disabled) return;
+  const status = document.getElementById(panel.id + "Status");
+  const list = document.getElementById(panel.id + "List");
+  button.disabled = true;
+  status.textContent = "Đang tải…";
+  try {
+    const response = await cloudFetch(panel.path, { sn:target.sn }, target.session);
+    if (panel.target !== target) return;
+    const rows = response[panel.field];
+    if (!Array.isArray(rows)) throw new Error("Danh sách Cloud không hợp lệ");
+    const items = rows.filter(row => row && typeof row === "object").map(row => {
+      if (model === "A1903") {
+        const name = webCloudDevicesCache.find(d => d.sn === row.sub_sn)?.name || row.sub_pn;
+        return node("li", null, `${name} · ${row.sub_sn}`);
+      }
+      const item = node("li", null, row.name || (row.id == null ? "Ảnh màn hình chờ" : `Ảnh #${row.id}`));
+      const src = safeImageUrl(row.img_url || row.short_url);
+      if (src) {
+        const image = node("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.style.cssText = "width:80px;height:36px;object-fit:contain;vertical-align:middle;margin-right:8px";
+        setImage(image, src);
+        item.prepend(image);
+      }
+      return item;
+    });
+    list.replaceChildren(...items);
+    list.classList.toggle("hidden", !items.length);
+    status.textContent = items.length ? "" : panel.empty;
+  } catch {
+    if (panel.target === target) status.textContent = "Không tải được danh sách. Hãy thử tải lại.";
+  } finally {
+    if (panel.target === target) button.disabled = false;
+  }
+}
+
 function hasActiveBleWebSession(sn) {
   const target = (sn || "").trim().toUpperCase();
   if (target.length < 6) return false;
@@ -5122,6 +5420,7 @@ function clearCloudCards() {
   cloudCards.clear();
   cloudGrid.replaceChildren();
   webCloudDevicesCache = [];
+  syncCloudDeviceLists();
 }
 async function webCloudLogout() {
   ++webCloudGeneration;
@@ -5141,7 +5440,8 @@ function upsertWebCloudSession(dev, mqttConnected, focus = false) {
   if (hasActiveBleWebSession(dev.sn) || closedCloudCards.has(dev.sn)) return;
   let slot = webSessions.find(s => s.isCloudSession && s.cloudSn === dev.sn);
   if (!slot) {
-    const prof = PROFILES.find(p => p.id === dev.pn) || detectModel(dev.sn, false, false, dev.name || dev.pn);
+    const pn = String(dev.pn || "").toUpperCase();
+    const prof = PROFILES.find(p => p.id === pn) || detectModel(dev.sn, false, false, pn + " " + (dev.name || ""));
     const st = emptyDeviceState();
     st.sn = dev.sn;
     st.fw = "Cloud Wi-Fi";
@@ -5161,8 +5461,12 @@ function upsertWebCloudSession(dev, mqttConnected, focus = false) {
     const elapsed = slot.lastTick ? Math.min(5, (dev.lastUpdate - slot.lastTick) / 1000) / 3600 : 0;
     slot.lastTick = dev.lastUpdate;
     if (Array.isArray(dev.ports)) dev.ports.forEach((cp, i) => {
+      if (!cp) return;
+      if (!st.ports[i] && slot.profile.telemetryOnly && typeof cp.name === "string" && cp.name) {
+        st.ports[i] = {name:cp.name, mah:0};
+      }
       const port = st.ports[i];
-      if (!port || !cp) return;
+      if (!port) return;
       port.v = deviceNumber(cp.v); port.a = deviceNumber(cp.a); port.w = deviceNumber(cp.w);
       port.active = !!cp.active || port.w > 0.05;
       port.mode = port.active ? (port.w > 0.05 ? "Đang cấp nguồn" : "Đã cắm cáp") : "Chờ tải";
@@ -5226,7 +5530,7 @@ function renderCloudGrid() {
     return;
   }
   if (!cloudCards.size) cloudGrid.replaceChildren();
-  const assets = {A2345:"A2345_base", A91B2:"A91B2_base", A1903:"A1903_solid", A1902:"A1903_solid", A25X7:"A25X7_base"};
+  const assets = {A2345:"A2345_base", A2687:"A2687_base", A91B2:"A91B2_base", A1903:"A1903_solid", A1902:"A1903_solid", A25X7:"A25X7_base"};
   for (const d of webCloudDevicesCache) {
     let card = cloudCards.get(d.sn);
     if (!card) {
@@ -5247,7 +5551,8 @@ function renderCloudGrid() {
       card = { root, image, model, name, metrics, ports, button };
       cloudCards.set(d.sn, card);
     }
-    setImage(card.image, ANKER_UI_ASSETS[assets[d.pn] || "A2345_base"]);
+    setImage(card.image, ANKER_UI_ASSETS[assets[d.pn]]);
+    card.image.hidden = !assets[d.pn];
     card.model.textContent = d.pn + " · CLOUD MQTT";
     card.name.textContent = d.name || "";
     card.metrics.textContent = `${d.wifiOnline ? "● Online" : "● Chờ gói"} · ${deviceNumber(d.totalWatts).toFixed(1)} W`;
@@ -5276,6 +5581,7 @@ function applyWebCloudState(data) {
     const dev = webCloudDevicesCache.find(d => d.sn === slot.cloudSn);
     if (dev) upsertWebCloudSession(dev, !!data.mqttConnected);
   }
+  syncCloudDeviceLists();
   renderMultiDeviceBar();
   if (multiViewMode === "grid") renderMultiOverview();
   else if (multiViewMode === "split") renderMultiSplit();
@@ -5993,7 +6299,7 @@ async function fbSendDebugLog() {
   if (st) { st.style.color = "var(--accent)"; st.textContent = "Đang gửi Debug Log bảo mật lên Firebase Firestore..."; }
   try {
     const ref = await fbDb.collection("debug_logs").add({
-      appVersion: "web-2.3.2",
+      appVersion: "web-2.4.0",
       platform: "web",
       modelCode: profile.code,
       serialMasked: "[redacted]",

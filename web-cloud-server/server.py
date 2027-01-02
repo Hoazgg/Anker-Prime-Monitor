@@ -161,12 +161,46 @@ class CloudSessionState:
 
         self._fetch_devices()
 
+    def login_with_token(self, region_key: str, auth_token: str, user_id: str, email: str = ''):
+        if (not isinstance(region_key, str) or region_key not in REGIONS or
+                not isinstance(auth_token, str) or not auth_token.strip() or len(auth_token) > 4096 or
+                not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 128 or
+                not isinstance(email, str) or len(email) > 320):
+            raise ApiError(400, "Thông tin Token Auth không hợp lệ")
+
+        self.region = region_key
+        self.email = email.strip()
+        self.auth_token = auth_token
+        self.user_id = user_id
+        self.gtoken = hashlib.md5(user_id.encode("utf-8")).hexdigest()
+        try:
+            self._fetch_devices()
+        except (ApiError, urllib.error.URLError) as e:
+            if isinstance(e, ApiError) and e.status not in (401, 403, 502):
+                raise
+            raise ApiError(401, "Không xác thực được token Anker Cloud") from e
+        self.logged_in = True
+
 
     def _infer_pn(self, raw_pn: str, name: str, sn: str):
+        raw_pn = (raw_pn or "").strip()
+        known = r"A110[ABGWY]|A13(?:36|40|41)|A19(?:02|03)|A2345|A25X7|A26(?:87|93|97)|A91B2"
+        pattern = rf"(?<![A-Z0-9])(?:{known})(?![A-Z0-9])"
         if raw_pn:
-            return raw_pn
+            match = re.search(pattern, raw_pn.upper())
+            return match.group() if match else raw_pn
+        match = re.search(pattern, f"{name or ''} {sn or ''}".upper())
+        if match:
+            return "A1903" if match.group() == "A1902" else match.group()
         nl = (name or "").lower()
-        if "250w" in nl or sn.upper().startswith("ASH"):
+        serial = (sn or "").upper()
+        if serial.startswith("AFY"):
+            return "A110A"
+        if serial.startswith("AJ7"):
+            return "A110B"
+        if "160w" in nl:
+            return "A2687"
+        if "250w" in nl or serial.startswith("ASH"):
             return "A2345"
         if "240w" in nl or "8-in-1" in nl:
             return "A91B2"
@@ -501,13 +535,21 @@ def login_session(old_sid, region, email, password):
             not isinstance(email, str) or not email.strip() or len(email) > 320 or
             not isinstance(password, str) or not password or len(password) > 1024):
         raise ApiError(400, "Thông tin đăng nhập không hợp lệ")
+    return _open_login_session(old_sid, CloudSessionState.login, region, email.strip(), password)
+
+
+def login_token_session(old_sid, region, auth_token, user_id, email=''):
+    return _open_login_session(old_sid, CloudSessionState.login_with_token, region, auth_token, user_id, email)
+
+
+def _open_login_session(old_sid, authenticate, *credentials):
     with SESSIONS_LOCK:
         previous = SESSIONS.get(old_sid)
         if old_sid and previous is None:
             raise ApiError(409, "Phiên Cloud cũ đã hết hạn. Hãy thử đăng nhập lại.")
     session = CloudSessionState(secrets.token_hex(32))
     try:
-        session.login(region, email.strip(), password)
+        authenticate(session, *credentials)
         with SESSIONS_LOCK:
             check_login_capacity(old_sid, previous)
         session._start_mqtt_bridge()
@@ -711,12 +753,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        is_login = path in ("/api/cloud/login", "/api/cloud/token-login")
         try:
             if path == "/api/debug-log":
                 if not self._check_debug_key():
                     raise ApiError(403, "Invalid debug key")
                 check_rate("debug", self.client_address[0], 6, 30)
-            if path == "/api/cloud/login":
+            if is_login:
                 check_rate("login", self.client_address[0], 6, 24)
             lengths = self.headers.get_all("Content-Length", [])
             if self.headers.get("Transfer-Encoding") or len(lengths) > 1:
@@ -733,11 +776,16 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ApiError(400, "Expected a JSON object")
             sid = self._get_sid()
-            if path == "/api/cloud/login":
+            if is_login:
                 if not LOGIN_SLOTS.acquire(blocking=False):
                     raise ApiError(503, "Cloud đang xử lý nhiều yêu cầu đăng nhập")
                 try:
-                    st = login_session(sid, body.get("region", "us"), body.get("email"), body.get("password"))
+                    region = body.get("region", "us")
+                    if "auth_token" in body or path == "/api/cloud/token-login":
+                        st = login_token_session(sid, region, body.get("auth_token"),
+                                                 body.get("user_id"), body.get("email", ""))
+                    else:
+                        st = login_session(sid, region, body.get("email"), body.get("password"))
                 finally:
                     LOGIN_SLOTS.release()
                 self._json(200, {"ok": True, "sid": st.sid, **st.snapshot()})
@@ -755,6 +803,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = st.send_cmd(body.get("pn"), body.get("sn"), body.get("cmd"),
                                          body.get("tlv_hex", ""), body.get("group", 0x0F))
                     self._json(202, {"ok": True, **result})
+                elif path == "/api/cloud/a1903-group":
+                    self._json(200, {"ok": True, "members": self._a1903_group(st, body.get("sn"))})
                 elif path in A2345_SETTINGS:
                     self._json(200, {"ok": True, **self._a2345_settings(st, path, body)})
                 else:
@@ -794,6 +844,31 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self._json(503, {"ok": False, "error": "Cloud service unavailable"})
 
+    def _a1903_group(self, st, sn):
+        device = st.require_device(sn)
+        if device["pn"] not in ("A1903", "A1902"):
+            raise ApiError(403, "Thiết bị phải là đế sạc A1903")
+        result = st._api_post(st.region, "/mini_power/v1/app/group/get_group_devices",
+                              {"device_sn": sn}, authed=True)
+        require_upstream_success(result)
+        st.require_device(sn, device["pn"])
+        payload = result.get("data")
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except (ValueError, RecursionError) as error:
+                raise ApiError(502, "Phản hồi nhóm A1903 không hợp lệ") from error
+        members = payload.get("sub_device_list") if isinstance(payload, dict) else None
+        if not isinstance(members, list):
+            raise ApiError(502, "Phản hồi nhóm A1903 không hợp lệ")
+        unique = {}
+        for member in members:
+            serial = member.get("sub_sn") if isinstance(member, dict) else None
+            pn = member.get("sub_pn") if isinstance(member, dict) else None
+            if isinstance(serial, str) and serial and isinstance(pn, str) and pn:
+                unique.setdefault(serial, {"sub_sn": serial, "sub_pn": pn})
+        return list(unique.values())
+
     def _a2345_settings(self, st, path, body):
         sn = body.get("sn")
         st.require_device(sn, "A2345")
@@ -804,7 +879,8 @@ class Handler(BaseHTTPRequestHandler):
             if port not in ("C1", "C2", "C3", "C4", "A1", "A2"):
                 raise ApiError(400, "port_name must be C1..C4, A1, or A2")
             args.update(port_name=port, remark=str(body.get("remark", "")).strip()[:40])
-        result = st._api_post(st.region, "/mini_power/v1/app/setting/" + suffix, args, authed=True)
+        namespace = "style" if suffix == "get_manual_clock_screensavers" else "setting"
+        result = st._api_post(st.region, f"/mini_power/v1/app/{namespace}/{suffix}", args, authed=True)
         require_upstream_success(result)
         st.require_device(sn, "A2345")
         data = result.get("data") or {}
@@ -813,7 +889,9 @@ class Handler(BaseHTTPRequestHandler):
                                 for item in data.get("port_remarks") or []
                                 if isinstance(item, dict) and item.get("port_name")}}
         if suffix == "get_manual_clock_screensavers":
-            return {"list": data.get("list") or []}
+            if not isinstance(data, dict) or not isinstance(data.get("list"), list):
+                raise ApiError(502, "Phản hồi danh sách ảnh A2345 không hợp lệ")
+            return {"list": data["list"]}
         return {"port_name": args["port_name"], "remark": args["remark"]}
 
 

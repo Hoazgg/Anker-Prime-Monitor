@@ -1,0 +1,7 @@
+{
+  "version": "2.4.0",
+  "dmg_url": "https://github.com/Hoazgg/Anker-Prime-Monitor/releases/download/v2.4.0/AnkerPrimeMonitor-v2.4.0.dmg",
+  "sha256": "65953d97819caae696a372e3066ddd38ded387d8ba75e4cbef7a84e50a10f8b3",
+  "web_url": "https://hoazgg.github.io/Anker-Prime-Monitor/",
+  "notes": "v2.4.0 (build 8) bổ sung Combine Home cho đế A1903, đồng bộ nhận diện A2693, A2697, A110W và A110Y, cải thiện kết nối lại BLE và giữ danh sách ảnh màn hình chờ A2345 khi tải lỗi."
+}
